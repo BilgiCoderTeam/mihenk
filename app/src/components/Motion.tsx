@@ -1,4 +1,4 @@
-import { forwardRef, useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react';
+import { forwardRef, useEffect, useRef, useState, useSyncExternalStore, type ComponentRef, type ReactNode } from 'react';
 import { AccessibilityInfo, Pressable, type PressableProps, type StyleProp, type ViewStyle } from 'react-native';
 import Animated, {
   cancelAnimation,
@@ -31,35 +31,54 @@ export function rubberband(overshoot: number, dimension: number, constant = 0.55
 
 /**
  * Android'de "Animasyonlari kaldir" ayari uygulama acikken degisebilir.
- * Reanimated baslangic degerini bir kez okudugu icin AccessibilityInfo ile birlestirilir.
+ * Tum bilesenler icin tek bir paylasilan dinleyici tutulur; boylece her buton/menu
+ * acilisinda kopruye tekrar tekrar sorulmaz ve UI thread yuklenmez.
  */
+let reducedCache: boolean | null = null;
+let reducedSubAdded = false;
+const reducedListeners = new Set<() => void>();
+
+function ensureReducedListener() {
+  if (reducedSubAdded) return;
+  reducedSubAdded = true;
+  AccessibilityInfo.isReduceMotionEnabled()
+    .then((v) => {
+      if (reducedCache !== v) {
+        reducedCache = v;
+        reducedListeners.forEach((f) => f());
+      }
+    })
+    .catch(() => {});
+  AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => {
+    if (reducedCache !== v) {
+      reducedCache = v;
+      reducedListeners.forEach((f) => f());
+    }
+  });
+}
+
 export function useSystemReducedMotion() {
   const staticReduced = useReducedMotion();
-  const [reduced, setReduced] = useState(staticReduced);
-
-  useEffect(() => {
-    let active = true;
-    AccessibilityInfo.isReduceMotionEnabled()
-      .then((v) => {
-        if (active) setReduced(staticReduced || v);
-      })
-      .catch(() => {});
-    const sub = AccessibilityInfo.addEventListener('reduceMotionChanged', (v) => {
-      if (active) setReduced(staticReduced || v);
-    });
-    return () => {
-      active = false;
-      sub.remove();
-    };
-  }, [staticReduced]);
-
-  return reduced;
+  const dynamicReduced = useSyncExternalStore(
+    (onChange) => {
+      ensureReducedListener();
+      reducedListeners.add(onChange);
+      return () => {
+        reducedListeners.delete(onChange);
+      };
+    },
+    () => reducedCache,
+    () => false,
+  );
+  return dynamicReduced ?? staticReduced;
 }
 
 type PresenceOptions = {
   enterDuration?: number;
   exitDuration?: number;
   enterDelay?: number;
+  /** true: bilesen visible=true ile ilk kez mount edildiginde 0'dan acilis animasyonu oynatir. */
+  animateOnMount?: boolean;
   onExited?: () => void;
 };
 
@@ -74,10 +93,11 @@ export function usePresence(visible: boolean, opts?: PresenceOptions) {
   const enterDuration = opts?.enterDuration ?? duration.enter;
   const exitDuration = opts?.exitDuration ?? duration.exit;
   const enterDelay = opts?.enterDelay ?? 0;
+  const animateOnMount = opts?.animateOnMount ?? false;
   const reduced = useSystemReducedMotion();
 
   const [mounted, setMounted] = useState(visible);
-  const progress = useSharedValue(visible ? 1 : 0);
+  const progress = useSharedValue(visible && !animateOnMount ? 1 : 0);
 
   const visibleRef = useRef(visible);
   visibleRef.current = visible;

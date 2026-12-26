@@ -40,10 +40,10 @@ export function PlusMenu({ visible, anchor, items, onPick, onClose, onExited }: 
   if (items.length) lastItemsRef.current = items;
 
   const active = visible && !!anchor;
-  const { mounted, progress } = usePresence(active, { enterDuration: 190, exitDuration: 145, onExited });
+  const { mounted, progress } = usePresence(active, { enterDuration: 200, exitDuration: 140, animateOnMount: true, onExited });
   const menuStyle = useAnimatedStyle(() => ({
     opacity: progress.get(),
-    transform: [{ translateY: (1 - progress.get()) * 6 }, { scale: 0.95 + progress.get() * 0.05 }],
+    transform: [{ translateY: (1 - progress.get()) * 12 }, { scale: 0.92 + progress.get() * 0.08 }],
   }));
 
   const currentAnchor = anchor ?? lastAnchorRef.current;

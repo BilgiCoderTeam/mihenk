@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ComponentRef, type ReactNode } from 'react';
 import { AppState, FlatList, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import Animated, { useAnimatedStyle } from 'react-native-reanimated';
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider, useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
@@ -22,7 +22,7 @@ import * as db from './src/db';
 import type { Conversation, Message } from './src/db';
 import { DEFAULT_MODEL, getModel, useModels, type ModelId } from './src/models';
 import { loadCatalog, refreshCatalog } from './src/katalog';
-import { fonts, resolveTheme, ThemeContext, useColorScheme, useTheme, type ThemePref } from './src/theme';
+import { duration, easeOut, easeSheet, fonts, resolveTheme, ThemeContext, useColorScheme, useTheme, type ThemePref } from './src/theme';
 import { MessageBubble } from './src/components/MessageBubble';
 import { Composer, type Attachment, type ComposerHandle } from './src/components/Composer';
 import { SettingsSheet } from './src/components/Panels';
@@ -117,9 +117,12 @@ function toHistory(msgs: Message[]): HistoryTurn[] {
   return out.slice(-6);
 }
 
+const ANDROID = Platform.OS === 'android';
+
 function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p: ThemePref) => void }) {
   const t = useTheme();
   const insets = useSafeAreaInsets();
+  const kbProgress = useSharedValue(Keyboard.isVisible() ? 1 : 0);
 
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -172,11 +175,42 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     transform: [{ translateY: (1 - toastProgress.get()) * 8 }],
   }));
 
+  // Klavye acilip kapanirken BrandMark, baslik, oneri kartlari ve alt uyariyi boyut/punto
+  // sicramasi olmadan UI thread'de yumusakca kaydirir.
+  const brandAnimStyle = useAnimatedStyle(() => {
+    if (!ANDROID) return {};
+    const p = kbProgress.get();
+    return { transform: [{ translateY: p * 10 }, { scale: 1 - p * 0.22 }] };
+  });
+  const helloAnimStyle = useAnimatedStyle(() => {
+    if (!ANDROID) return {};
+    const p = kbProgress.get();
+    return { transform: [{ scale: 1 - p * 0.12 }] };
+  });
   const { mounted: suggestionsMounted, progress: suggestionsProgress } = usePresence(!keyboardOpen, { enterDuration: 200, exitDuration: 150 });
-  const suggestionsStyle = useAnimatedStyle(() => ({
-    opacity: suggestionsProgress.get(),
-    transform: [{ translateY: (1 - suggestionsProgress.get()) * 8 }],
-  }));
+  const suggestionsStyle = useAnimatedStyle(() => {
+    if (ANDROID) {
+      const p = kbProgress.get();
+      return {
+        opacity: interpolate(p, [0, 0.45], [1, 0], Extrapolation.CLAMP),
+        maxHeight: interpolate(p, [0, 1], [290, 0], Extrapolation.CLAMP),
+        marginTop: interpolate(p, [0, 1], [14, 0], Extrapolation.CLAMP),
+        transform: [{ translateY: p * 10 }],
+      };
+    }
+    return {
+      opacity: suggestionsProgress.get(),
+      transform: [{ translateY: (1 - suggestionsProgress.get()) * 8 }],
+    };
+  });
+  const disclaimerStyle = useAnimatedStyle(() => {
+    if (!ANDROID) return {};
+    const p = kbProgress.get();
+    return {
+      opacity: interpolate(p, [0, 0.5], [1, 0], Extrapolation.CLAMP),
+      height: interpolate(p, [0, 1], [20, 0], Extrapolation.CLAMP),
+    };
+  });
 
   const feedbackCache = useRef(new Map<string, { key: string; info: { ask: boolean; model: string; prompt: string } }>());
   // Değerlendirme kartı ilk mesajda veya kısa selamlaşmada çıkmaz:
@@ -201,12 +235,19 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
   };
 
   useEffect(() => {
-    const a = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
-    const b = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+    const a = Keyboard.addListener('keyboardDidShow', () => {
+      kbProgress.set(withTiming(1, { duration: duration.enter, easing: easeSheet }));
+      setKeyboardOpen(true);
+    });
+    const b = Keyboard.addListener('keyboardDidHide', () => {
+      kbProgress.set(withTiming(0, { duration: duration.exit, easing: easeOut }));
+      setKeyboardOpen(false);
+    });
     return () => {
       a.remove();
       b.remove();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
@@ -244,6 +285,10 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     lookForUpdate();
     const sub = AppState.addEventListener('change', (st) => {
       if (st !== 'active') return;
+      if (!Keyboard.isVisible()) {
+        kbProgress.set(0);
+        setKeyboardOpen(false);
+      }
       lookForUpdate();
       refreshCatalog();
     });
@@ -677,17 +722,33 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
               <ScrollView
                 key="empty"
                 style={{ flex: 1 }}
-                contentContainerStyle={[styles.empty, keyboardOpen && styles.emptyKb, WEB && styles.webBas]}
+                contentContainerStyle={[styles.empty, !ANDROID && keyboardOpen && styles.emptyKb, WEB && styles.webBas]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 bounces={false}
               >
-                <BrandMark size={WEB ? 38 : keyboardOpen ? 40 : 52} />
-                <Text style={[styles.hello, { color: t.text }, keyboardOpen && { fontSize: 24, lineHeight: 31 }, WEB && { fontSize: ekranW < 600 ? 27 : 38, lineHeight: ekranW < 600 ? 34 : 48, letterSpacing: -0.8 }]}>{hello}</Text>
-                {suggestionsMounted && !WEB ? (
+                {ANDROID ? (
+                  <Animated.View style={brandAnimStyle}>
+                    <BrandMark size={52} />
+                  </Animated.View>
+                ) : (
+                  <BrandMark size={WEB ? 38 : keyboardOpen ? 40 : 52} />
+                )}
+                <Animated.Text
+                  style={[
+                    styles.hello,
+                    { color: t.text },
+                    !ANDROID && keyboardOpen && { fontSize: 24, lineHeight: 31 },
+                    WEB && { fontSize: ekranW < 600 ? 27 : 38, lineHeight: ekranW < 600 ? 34 : 48, letterSpacing: -0.8 },
+                    ANDROID && helloAnimStyle,
+                  ]}
+                >
+                  {hello}
+                </Animated.Text>
+                {(ANDROID || suggestionsMounted) && !WEB ? (
                   <Animated.View
                     pointerEvents={!keyboardOpen ? 'auto' : 'none'}
-                    style={[styles.suggestions, suggestionsStyle]}
+                    style={[styles.suggestions, ANDROID && { overflow: 'hidden' }, suggestionsStyle]}
                   >
                     {SUGGESTIONS.map((s) => (
                       <Pressable
@@ -792,7 +853,11 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                   setVoiceOpen(true);
                 }}
               />
-              {!keyboardOpen && !(WEB && empty) ? (
+              {ANDROID ? (
+                <Animated.View style={[{ overflow: 'hidden' }, disclaimerStyle]} pointerEvents="none">
+                  <Text style={[styles.disclaimer, { color: t.faint }]}>Yapay zekâ hata yapabilir. Önemli bilgileri doğrulayın.</Text>
+                </Animated.View>
+              ) : !keyboardOpen && !(WEB && empty) ? (
                 <Text style={[styles.disclaimer, { color: t.faint }]}>Yapay zekâ hata yapabilir. Önemli bilgileri doğrulayın.</Text>
               ) : null}
             </View>
