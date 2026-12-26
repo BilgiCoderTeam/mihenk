@@ -1,6 +1,5 @@
 import { useEffect, memo, useMemo, useState } from 'react';
-import { Platform, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Markdown from 'react-native-markdown-display';
+import { Platform, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -18,9 +17,9 @@ import { splitPdf } from '../pdf';
 import { Grafik } from './Grafik';
 import { Cizim } from './Cizim';
 import { cizimMi } from '../cizim';
-import { matematik, parcalaMatematik } from '../metin';
+import { parcalaMatematik } from '../metin';
 import { MathSvg } from './MathSvg';
-import { Sheet } from './Sheet';
+import { RichMarkdown } from './RichMarkdown';
 import { Gorseller, gorselAyir } from './Gorseller';
 import { easeInOut, fonts, useTheme } from '../theme';
 
@@ -65,7 +64,6 @@ function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFe
   const t = useTheme();
   const [showThinking, setShowThinking] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [selectOpen, setSelectOpen] = useState(false);
   const markdownStyles = useMemo(() => mdStyles(t), [t]);
   const markdownRules = useMemo(() => mdRules(t), [t]);
 
@@ -103,18 +101,6 @@ function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFe
       >
         <Ionicons name={copied ? 'checkmark' : 'copy-outline'} size={18} color={copied ? t.ok : t.muted} />
       </PressableScale>
-      {message.role === 'assistant' ? (
-        <PressableScale
-          onPress={() => setSelectOpen(true)}
-          hitSlop={8}
-          activeScale={0.94}
-          style={({ pressed }) => [styles.iconBtn, pressed && { backgroundColor: t.hover }]}
-          accessibilityRole="button"
-          accessibilityLabel="Metni seç"
-        >
-          <Ionicons name="text-outline" size={18} color={t.muted} />
-        </PressableScale>
-      ) : null}
       {!doc && message.role === 'assistant' ? (
         <PressableScale
           onPress={pdfView.show}
@@ -195,9 +181,9 @@ function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFe
               seg.kind === 'math' ? (
                 <MathSvg key={`${i}-${j}`} tex={seg.tex} display={seg.display} />
               ) : (
-                <Markdown key={`${i}-${j}`} style={markdownStyles} rules={markdownRules} onLinkPress={openLink}>
+                <RichMarkdown key={`${i}-${j}`} theme={t} styles={markdownStyles} rules={markdownRules} onLinkPress={openLink}>
                   {seg.text}
-                </Markdown>
+                </RichMarkdown>
               ),
             )
           ),
@@ -272,26 +258,21 @@ function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFe
           <View style={styles.actions}>{actionButtons}</View>
         )
       ) : null}
-      <Sheet visible={selectOpen} title="Metni seç" onClose={() => setSelectOpen(false)}>
-        <ScrollView style={styles.selectScroll} contentContainerStyle={styles.selectContent}>
-          <Text selectable selectionColor={t.selection} style={[styles.selectText, { color: t.body }]}>
-            {matematik(plainCopy)}
-          </Text>
-        </ScrollView>
-      </Sheet>
     </View>
   );
 }
 
-/** Cevabı hangi modelin yazdığı. Model kaydı olmayan eski cevaplarda gösterilmez. */
+/** Cevabı hangi modelin yazdığı: govde metninden ayrilmis kucuk meta etiketi. */
 function WrittenBy({ model }: { model: string }) {
   const t = useTheme();
   useModels();
   const m = getModel(model);
   return (
-    <Text numberOfLines={1} accessibilityLabel={`Yanıtlayan model: ${m.name}`} style={[styles.writtenBy, { color: t.muted }]}>
-      {[m.name, m.size].filter(Boolean).join(' · ')}
-    </Text>
+    <View style={[styles.writtenByPill, { backgroundColor: t.surface2, borderColor: t.border }]}>
+      <Text numberOfLines={1} accessibilityLabel={`Yanıtlayan model: ${m.name}`} style={[styles.writtenBy, { color: t.faint }]}>
+        {[m.name, m.size].filter(Boolean).join(' · ')}
+      </Text>
+    </View>
   );
 }
 
@@ -341,8 +322,14 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, marginLeft: -7 },
   iconBtn: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
   streamDot: { width: 9, height: 9, borderRadius: 4.5, marginTop: -2, marginBottom: 4 },
-  writtenBy: { fontSize: 12.5, fontFamily: fonts.sans, marginTop: 2, marginBottom: 8 },
-  selectScroll: { maxHeight: 420 },
-  selectContent: { paddingLeft: 14, paddingRight: 20, paddingBottom: 16 },
-  selectText: { fontSize: 16.5, lineHeight: 26, fontFamily: fonts.sans },
+  writtenByPill: {
+    alignSelf: 'flex-start',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+    marginTop: 6,
+    marginBottom: 8,
+  },
+  writtenBy: { fontSize: 11.5, lineHeight: 15, fontFamily: fonts.sansMedium, letterSpacing: 0.1 },
 });

@@ -2,6 +2,7 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { Image, Keyboard, Platform, Pressable, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
+  FadeIn,
   LinearTransition,
   useAnimatedStyle,
   useSharedValue,
@@ -464,7 +465,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           ) : null}
         </View>
         {expanded ? (
-          <View key="tools" style={styles.toolRow}>
+          <Animated.View key="tools" entering={WEB ? undefined : FadeIn.duration(150)} style={styles.toolRow}>
             {PlusBtn}
             <Pressable
               ref={modelRef}
@@ -498,7 +499,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
             ) : null}
             {MicBtn}
             {SendBtn}
-          </View>
+          </Animated.View>
         ) : null}
       </Animated.View>
     </>
@@ -542,6 +543,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     marginHorizontal: 12,
     marginBottom: 8,
+    overflow: 'hidden',
     shadowOpacity: 0.06,
     shadowRadius: 12,
     shadowOffset: { width: 0, height: 2 },
@@ -566,7 +568,7 @@ const styles = StyleSheet.create({
   },
   modelChipText: { fontSize: 14, fontFamily: fonts.sansMedium, flexShrink: 1 },
   send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
-  preview: { flexDirection: 'row', paddingBottom: 8 },
+  preview: { flexDirection: 'row', paddingTop: 6, paddingBottom: 8 },
   docChip: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -585,8 +587,8 @@ const styles = StyleSheet.create({
   previewImg: { width: 68, height: 68, borderRadius: 14 },
   removeImg: {
     position: 'absolute',
-    left: 56,
-    top: -4,
+    left: 52,
+    top: 2,
     width: 20,
     height: 20,
     borderRadius: 10,

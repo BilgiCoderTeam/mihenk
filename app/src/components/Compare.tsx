@@ -1,6 +1,5 @@
 import { useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import Markdown from 'react-native-markdown-display';
 import Animated, { LinearTransition, useAnimatedStyle } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
 import * as Haptics from 'expo-haptics';
@@ -14,6 +13,7 @@ import { Feedback } from './Feedback';
 import { mdRules, mdStyles } from './mdStyles';
 import { parcalaMatematik } from '../metin';
 import { MathSvg } from './MathSvg';
+import { RichMarkdown } from './RichMarkdown';
 import { PressableScale, usePresence } from './Motion';
 
 const COMPARE_LAYOUT = LinearTransition.duration(180).easing(easeOut);
@@ -152,9 +152,10 @@ export function ComparisonCard({
             seg.kind === 'math' ? (
               <MathSvg key={i} tex={seg.tex} display={seg.display} />
             ) : (
-              <Markdown
+              <RichMarkdown
                 key={i}
-                style={markdownStyles}
+                theme={t}
+                styles={markdownStyles}
                 rules={markdownRules}
                 onLinkPress={(url) => {
                   WebBrowser.openBrowserAsync(url).catch(() => {});
@@ -162,7 +163,7 @@ export function ComparisonCard({
                 }}
               >
                 {seg.text}
-              </Markdown>
+              </RichMarkdown>
             ),
           )
         : null}
