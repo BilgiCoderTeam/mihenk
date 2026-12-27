@@ -160,7 +160,8 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
   const messagesRef = useRef<Message[]>(messages);
   messagesRef.current = messages;
   // Seçili model listeden kalkmış ya da kapatılmışsa varsayılana dönülür
-  const { width: ekranW } = useWindowDimensions();
+  const { width: ekranW, height: ekranH } = useWindowDimensions();
+  const alcak = WEB && ekranH < 520; // telefonda klavye açık: selamlama yazma kutusunun altında kalmasın
   const chosen = getModel(modelId);
   const model = chosen.available ? chosen : getModel(DEFAULT_MODEL);
   useEffect(() => {
@@ -722,7 +723,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
               <ScrollView
                 key="empty"
                 style={{ flex: 1 }}
-                contentContainerStyle={[styles.empty, !ANDROID && keyboardOpen && styles.emptyKb, WEB && styles.webBas]}
+                contentContainerStyle={[styles.empty, !ANDROID && keyboardOpen && styles.emptyKb, WEB && styles.webBas, alcak && styles.webAlcak]}
                 keyboardShouldPersistTaps="handled"
                 showsVerticalScrollIndicator={false}
                 bounces={false}
@@ -731,7 +732,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                   <Animated.View style={brandAnimStyle}>
                     <BrandMark size={52} />
                   </Animated.View>
-                ) : (
+                ) : alcak ? null : (
                   <BrandMark size={WEB ? 38 : keyboardOpen ? 40 : 52} />
                 )}
                 <Animated.Text
@@ -740,6 +741,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                     { color: t.text },
                     !ANDROID && keyboardOpen && { fontSize: 24, lineHeight: 31 },
                     WEB && { fontSize: ekranW < 600 ? 27 : 38, lineHeight: ekranW < 600 ? 34 : 48, letterSpacing: -0.8 },
+                    alcak && { fontSize: 23, lineHeight: 29 },
                     ANDROID && helloAnimStyle,
                   ]}
                 >
@@ -862,7 +864,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
               ) : null}
             </View>
             {WEB && empty ? (
-              <WebOneriler onaylandi={consented} />
+              <WebOneriler onaylandi={consented} alcak={alcak} />
             ) : null}
             {/* Ekran içi katman: + menüsü ve model paneli burada, klavyenin hemen üstünde açılır */}
             <View ref={hostRef} style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
@@ -937,6 +939,7 @@ const styles = StyleSheet.create({
   /** Tarayıcıda geniş ekranda satırlar uzamasın */
   kolon: Platform.OS === 'web' ? { width: '100%', maxWidth: 768, alignSelf: 'center' } : {},
   webBas: { justifyContent: 'center', flexDirection: 'row', flexWrap: 'wrap', alignContent: 'flex-end', gap: 14, paddingBottom: 26 },
+  webAlcak: { alignContent: 'center', paddingVertical: 4, paddingBottom: 8 },
   empty: { ...(Platform.OS === 'web' ? { width: '100%', maxWidth: 768, alignSelf: 'center' } : null), flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 24, paddingVertical: 16, gap: 16 },
   emptyKb: { paddingVertical: 12, gap: 12 },
   hello: { fontSize: 29, lineHeight: 37, textAlign: 'center', fontFamily: fonts.serif, letterSpacing: -0.3 },

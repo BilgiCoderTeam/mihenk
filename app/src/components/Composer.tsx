@@ -66,6 +66,7 @@ const layout = WEB ? undefined : LinearTransition.duration(200).easing(easeOut);
 export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, ref) {
   const t = useTheme();
   const { height: winH, width: winW } = useWindowDimensions();
+  const dar = WEB && winW < 400; // 360'lık telefonlarda "Magibu Melez" kesilmeden sığsın
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const plusRef = useRef<ComponentRef<typeof View>>(null);
   const [text, setText] = useState('');
@@ -423,6 +424,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           { borderColor: birakiliyor ? t.accent : WEB && focused ? t.faint : t.border, backgroundColor: t.surface, shadowColor: t.shadow },
           expanded ? styles.wrapExpanded : styles.wrapCollapsed,
           WEB && styles.webKutu,
+          dar && { marginHorizontal: 10 },
         ]}
       >
         {docMounted && (shownDoc || uploading) ? (
@@ -468,12 +470,12 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           ) : null}
         </View>
         {expanded ? (
-          <Animated.View key="tools" entering={WEB ? undefined : FadeIn.duration(150)} style={styles.toolRow}>
+          <Animated.View key="tools" entering={WEB ? undefined : FadeIn.duration(150)} style={[styles.toolRow, dar && { gap: 5 }]}>
             {PlusBtn}
             <Pressable
               ref={modelRef}
               onPress={() => openMenu('model')}
-              style={({ pressed }) => [styles.modelChip, { backgroundColor: pressed ? t.hover : t.surface2 }]}
+              style={({ pressed }) => [styles.modelChip, dar && { paddingHorizontal: 10 }, { backgroundColor: pressed ? t.hover : t.surface2 }]}
               accessibilityLabel="Model seç"
             >
               <Text numberOfLines={1} style={[styles.modelChipText, { color: t.text }]}>
@@ -490,7 +492,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
             {WEB && p.model.supportsWebSearch ? (
               <Pressable
                 onPress={() => pick('web')}
-                style={(s) => [styles.modelChip, { backgroundColor: p.webSearch ? t.accentSoft : (s as { hovered?: boolean }).hovered ? t.hover : 'transparent' }]}
+                style={(s) => [styles.modelChip, dar && { paddingHorizontal: 9 }, { backgroundColor: p.webSearch ? t.accentSoft : (s as { hovered?: boolean }).hovered ? t.hover : 'transparent' }]}
                 accessibilityRole="switch"
                 accessibilityState={{ checked: p.webSearch }}
                 accessibilityLabel="Web araması"

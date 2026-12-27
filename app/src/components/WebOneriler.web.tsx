@@ -3,11 +3,11 @@ import { LINKS } from '../config';
 import { fonts, useTheme } from '../theme';
 
 /** Boş sohbetin altındaki tek satır: ilk mesajdan önce hukuki bildirim, sonra doğrulama uyarısı */
-export function WebOneriler({ onaylandi }: { onaylandi: boolean }) {
+export function WebOneriler({ onaylandi, alcak }: { onaylandi: boolean; alcak: boolean }) {
   const t = useTheme();
   return (
-    <View style={{ flex: 1.25, alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16 }}>
-      <Text style={[st.not, { color: t.faint }]}>
+    <View style={[{ alignItems: 'center', justifyContent: 'flex-end', paddingHorizontal: 16 }, alcak ? null : { flex: 1.25 }]}>
+      <Text style={[st.not, { color: t.faint }, alcak && { paddingBottom: 6, paddingTop: 4 }]}>
         {onaylandi ? (
           'Yapay zekâ hata yapabilir. Önemli bilgileri doğrulayın.'
         ) : (
