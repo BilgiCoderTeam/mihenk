@@ -24,13 +24,13 @@ Türkçe yapay zekâ asistanı: iPhone, Android ve web. Sohbet eder, belge okur,
 
 ## Neler yapıyor
 
-- **Sohbet:** sekiz Türkçe odaklı model. Aynı soruyu başka bir modele sorup yanıtları yan yana görebilirsiniz.
+- **Sohbet:** yedi Türkçe odaklı model. Aynı soruyu başka bir modele sorup yanıtları yan yana görebilirsiniz.
 - **Belge okuma:** PDF, Word, Excel, sunum, OpenDocument, CSV, RTF, HTML ve metin. Belgenin yalnız soruyla ilgili bölümleri modele gider.
 - **PDF hazırlama:** "kira sözleşmesi hazırla" deyin; belgeyi model tasarlar, sistem çizer, uygulamada önizlenir.
 - **Şekil ve grafik:** üçgen, çember, cisim, kuvvet, eğik düzlem, sayı doğrusu gibi 12 tür ölçülü şekil; çizgi, çubuk, pasta ve fonksiyon grafiği.
 - **Matematik:** LaTeX formülleri vektör olarak çizilir.
 - **Ses:** sesle yazdırma ve karşılıklı sesli sohbet.
-- **Web araması ve görsel anlama:** Magibu Melez ile.
+- **Web araması ve görsel anlama:** yalnız Magibu Melez'de. Öteki modeller internete bakmaz; menüde böyle yazar ve güncel soru gelince uydurmamaları istenir (Kumru küçük olduğu için yine de uydurabilir).
 - **Arka planda yanıt:** uygulamadan çıkınca yanıt sürer, bitince telefon bildirim gösterir. Google Play paketinde yoktur.
 
 ## Mimari
@@ -134,7 +134,6 @@ Ne zaman PDF yapılacağını kelime listesi değil, modelin kendisi belirler.
 |---|---|---|---|---|
 | [Magibu Melez](https://huggingface.co/alibayram/magibu-melez) | Magibu AI | 34B | Magibu API, ekran kartı | Apache 2.0 |
 | [ufakzeka-2](https://huggingface.co/ufakai/ufakzeka-2) | ufak AI | 1.5B | bizim sunucu, işlemci | Apache 2.0 |
-| [Tigin-9B-Instruct](https://huggingface.co/OrkhonAI/Tigin-9B-Instruct) | OrkhonAI | 9B | bizim sunucu, işlemci | Bilge Topluluk Lisansı |
 | [Kıvılcım-Bilge-9B](https://huggingface.co/merterbak/Kivilcim-Bilge-9B-Instruct-TR) | merterbak | 9B | bizim sunucu, işlemci | Bilge Topluluk Lisansı |
 | [Ersa-Bilge-9B](https://huggingface.co/ersaayan/Ersa-Bilge-9B-Chat-TR) | ersaayan | 9B | bizim sunucu, işlemci | Bilge Topluluk Lisansı |
 | [Cisimcik-4B](https://huggingface.co/cisimcik/cisimcik-4b) | Cisimcik | 4B | bizim sunucu, işlemci | Apache 2.0 |
@@ -168,7 +167,6 @@ Model ve ses ölçümleri kendi sunucumuzda, ekran kartı olmadan yapıldı.
 | Konuşma tanıma, 40 Türkçe FLEURS kaydı | Kulak %6,3 kelime hatası, ~0,2 sn. Whisper large-v3-turbo %6,3, ~2,9 sn |
 | Kumru-2B, 4 iş parçacığı | 39 token/sn |
 | Vorn-1.0-3B, 4 iş parçacığı | 11,7 token/sn |
-| Tigin-9B, 4 iş parçacığı | 10,4 token/sn |
 | Magibu Melez'de bir görselin karşılığı | ~262 token, boyuttan bağımsız |
 | Klavye açılışında en yavaş kareler (99p), Android 15 emülatörü | 46 ms → 16 ms ([PR #4](https://github.com/zynordev/mihenk/pull/4)) |
 
@@ -229,7 +227,7 @@ Her parçanın kurulumu kendi klasöründedir: [`app`](app/README.md) · [`pdf`]
 Bu depodaki kod [MIT](LICENSE) lisanslıdır. Mihenk bağımsız bir projedir; Magibu AI, TÜBİTAK BİLGEM ya da öteki model geliştiricilerinin resmî ürünü değildir.
 Model adları sahiplerine aittir. Yapay zekâ yanıtları hatalı olabilir; önemli bilgileri doğrulayın.
 
-- **Modeller:** tablodaki lisanslar geçerlidir. Tigin, Kıvılcım ve Ersa **Bilge ile geliştirilmiştir** ([Bilge lisansı](https://bilge.gov.tr/license)).
+- **Modeller:** tablodaki lisanslar geçerlidir. Kıvılcım ve Ersa **Bilge ile geliştirilmiştir** ([Bilge lisansı](https://bilge.gov.tr/license)).
 - **Konuşma tanıma:** ufakzeka-kulak, ufak AI (Apache 2.0) · **Seslendirme:** Ahenk (CC BY 4.0)
 - **Hazır nesne çizimleri:** Twemoji (CC BY 4.0) · **Formüller:** MathJax (Apache 2.0)
 - **Yazı tipleri:** SIL OFL 1.1 ([`atolye/fontlar/OFL.txt`](atolye/fontlar/OFL.txt), [`site/indir/f/OFL.txt`](site/indir/f/OFL.txt))

@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { Conversation } from '../db';
+import { LINKS } from '../config';
 import { onayla } from '../sor';
 import { fonts, useTheme } from '../theme';
 
@@ -108,9 +109,11 @@ export function DrawerContent(p: {
         </a>
         <Satir icon="settings-outline" label="Ayarlar" onPress={p.onSettings} />
         <Text style={{ color: t.faint, fontSize: 12, fontFamily: fonts.sans, paddingHorizontal: 10, paddingTop: 8 }}>
-          <a className="mh-ic" href="https://hkyazilim.com.tr" target="_blank" rel="noopener">HK Yazılım</a>
-          {' ve '}
-          <a className="mh-ic" href="https://bilgicoderteam.tr" target="_blank" rel="noopener">BilgiCoderTeam</a>
+          <a className="mh-ic" href={LINKS.terms} target="_blank" rel="noopener">Kullanım koşulları</a>
+          {' · '}
+          <a className="mh-ic" href={LINKS.kvkk} target="_blank" rel="noopener">KVKK</a>
+          {' · '}
+          <a className="mh-ic" href={LINKS.privacy} target="_blank" rel="noopener">Gizlilik</a>
         </Text>
       </View>
     </View>

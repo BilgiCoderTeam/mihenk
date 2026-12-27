@@ -265,7 +265,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
       disabled: !m.available,
     });
   }
-  if (!WEB) modelItems.push(...toggles); // web'de + menüsünde ve kutunun üstünde
+  // web'de + menüsünde ve kutunun üstünde. Telefonda model listesinin altında: başlıksız kalınca bütün modellerin özelliği sanılıyordu
+  if (!WEB && toggles.length) {
+    modelItems.push({ key: 'group:arac', label: `YALNIZ ${p.model.name.toLocaleUpperCase('tr-TR')}`, header: true, divider: true }, ...toggles.map((x) => ({ ...x, divider: false })));
+  }
 
   const plusItems = WEB ? [...items, ...toggles] : items;
 
@@ -479,6 +482,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               </Text>
               <Ionicons name="chevron-down" size={14} color={t.muted} />
             </Pressable>
+            {p.model.supportsWebSearch ? null : (
+              <Text numberOfLines={1} style={[styles.webYok, { color: t.faint }]}>
+                {winW >= 520 ? 'Web araması yok' : 'Web yok'}
+              </Text>
+            )}
             {WEB && p.model.supportsWebSearch ? (
               <Pressable
                 onPress={() => pick('web')}
@@ -565,8 +573,11 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingVertical: 8,
     maxWidth: 230,
+    flexShrink: 1, // uzun model adı dar ekranda düğmeleri dışarı itmesin
+    minWidth: 0,
   },
   modelChipText: { fontSize: 14, fontFamily: fonts.sansMedium, flexShrink: 1 },
+  webYok: { fontSize: 12.5, fontFamily: fonts.sans, flexShrink: 0 },
   send: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   preview: { flexDirection: 'row', paddingTop: 6, paddingBottom: 8 },
   docChip: {

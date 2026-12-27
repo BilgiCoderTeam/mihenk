@@ -3,7 +3,7 @@
 Kural: yalnız doğrulanabilir bilgi; "en iyi" iddiası, uydurma sayı ya da yorum yok. App Store/Play'de yayında denmez (değişince güncelle)."""
 import html, json, os, re, shutil, sys
 from urllib.parse import quote
-S = 'https://mihenkai.com.tr'; GUN = '2026-12-25'; GUN_TR = '25 Aralık 2026'
+S = 'https://mihenkai.com.tr'; GUN = '2026-12-27'; GUN_TR = '27 Aralık 2026'
 B = os.path.dirname(os.path.realpath(__file__)); H = sys.argv[1]
 E = html.escape
 KISA = lambda s: re.sub(r'\s+', ' ', re.sub(r'<[^>]+>', '', s)).strip()
@@ -36,7 +36,7 @@ SSS = [
  ('Neden bazen hakkım başkası kullanmış gibi azalıyor?', 'Günlük hak internet bağlantısına göre sayılır. Okul ya da iş yeri gibi aynı ağdaki kişiler hakkı paylaşır.'),
  ('Sohbetlerim nerede duruyor?', 'Yalnız kullandığınız tarayıcıda. Başka cihazda görünmez; tarayıcı verilerini silerseniz sohbetler de gider.'),
  ('Yazdıklarım nereye gönderiliyor?', 'Magibu Melez seçiliyken Magibu AI’ın sunucusuna, diğer modellerde HK Yazılım’ın sunucusuna. Mesaj içeriğini biz kaydetmeyiz. T.C. kimlik, sağlık ve banka bilgisi yazmayın.'),
- ('Hangi modeller var?', 'Varsayılan model Magibu Melez’dir. Listede ufakzeka-2, Tigin, Kıvılcım, Ersa, Cisimcik, Vorn ve Kumru da bulunur. <a href="/yapay-zeka-modelleri-karsilastirma">Farkları burada</a>.'),
+ ('Hangi modeller var?', 'Varsayılan model Magibu Melez’dir. Listede ufakzeka-2, Kıvılcım, Ersa, Cisimcik, Vorn ve Kumru da bulunur. Web araması yalnız Magibu Melez’de var; ötekiler internete bakmaz. <a href="/yapay-zeka-modelleri-karsilastirma">Farkları burada</a>.'),
  ('Yanıtlara güvenebilir miyim?', 'Yapay zekâ hata yapabilir, bazen olmayan bilgi üretir. Ödev, sağlık, hukuk ve para konularında kaynaktan doğrulayın.'),
  ('Magibu AI’ın ya da TÜBİTAK’ın resmî uygulaması mı?', 'Hayır. Mihenk bağımsız bir uygulamadır; model adları ve hakları yapımcılarına aittir.'),
  ('Telefona nasıl kurarım?', '<a href="/indir">İndirme sayfasında</a> Android ve iPhone için adımlar var. Mağaza sürümleri henüz test aşamasında.')]
@@ -80,13 +80,13 @@ SAYFA = [
 <h2>Türkçeyi nasıl anlıyor?</h2>
 <p>Konuşman, ufak AI’ın açık kaynak Türkçe tanıma modeli <a href="https://huggingface.co/ufakai/ufakzeka-kulak" rel="noopener">ufakzeka-kulak</a> ile yazıya çevrilir. Gürültülü ortamda ve özel isimlerde hata olabilir; sessiz bir yerde ve mikrofona yakın konuşmak belirgin fark yaratır.</p>
 <h2>Sık sorulanlar</h2>{sss(SES_S)}''', q=SES_S),
- dict(y='yapay-zeka-modelleri-karsilastirma', ad='Modeller', t='Türkçe Yapay Zeka Modellerini Yan Yana Karşılaştır', d='Aynı soruyu Magibu Melez, Tigin, Kumru ve diğer Türkçe modellere sor, cevapları alt alta gör. Boyut, lisans ve hangi işe uygun oldukları burada.',
+ dict(y='yapay-zeka-modelleri-karsilastirma', ad='Modeller', t='Türkçe Yapay Zeka Modellerini Yan Yana Karşılaştır', d='Aynı soruyu Magibu Melez, Kıvılcım, Kumru ve diğer Türkçe modellere sor, cevapları alt alta gör. Boyut, lisans ve hangi işe uygun oldukları burada.',
   h='Aynı soru.<br>Farklı akıllar.', a='Bir modelin cevabına bağlı kalma. Mihenk’te aynı soruyu ikinci bir Türkçe modele sor, cevapları alt alta oku.', c='Mıknatıs neden demiri çeker, kısaca anlat', cy='Karşılaştırmayı dene', g='<figure class="ekran">' + resim('karsi', 'Aynı soruya iki farklı Türkçe modelin cevabı alt alta', 1280, 800) + '</figure>',
   b='''<h2>Mihenk’teki modeller</h2>
 <div class="tablo"><table><thead><tr><th>Model</th><th>Yapımcı</th><th>Boyut</th><th>Ne zaman seçmeli?</th><th>Lisans</th></tr></thead><tbody>%MODEL%</tbody></table></div>
 <p class="alt">Bilgiler model sayfalarından ve Mihenk’in model listesinden alındı. Boyut, milyar parametre (B) olarak yazılır.</p>
 <h2>Büyük model her zaman daha mı iyi?</h2>
-<p>Çoğu zaman daha bilgili, ama daha yavaş ve pahalıdır. Kısa bir çeviri ya da cümle düzeltme için 1,5-2 milyar parametreli bir model yeterli olabilir. Güncel bilgi, görsel, belge ve PDF gerekiyorsa Magibu Melez’i seç; bu özellikler yalnız onda var.</p>
+<p>Çoğu zaman daha bilgili, ama daha yavaş ve pahalıdır. Kısa bir çeviri ya da cümle düzeltme için 1,5-2 milyar parametreli bir model yeterli olabilir. Güncel bilgi, görsel, belge ve PDF gerekiyorsa Magibu Melez’i seç; bu özellikler yalnız onda var. Öteki modeller internete bakmaz: döviz kuru, hava durumu ya da haber sorarsan bilmez, bazen de uydurur.</p>
 <h2>Kendi testini nasıl yaparsın?</h2>
 <ol><li>Cevabını bildiğin bir soru seç.</li><li>Yanıt gelince altındaki <b>karşılaştır</b> düğmesine bas, ikinci modeli seç.</li><li>Yalnız akıcılığa değil doğruluğa bak: isim, tarih ve sayıları kontrol et.</li><li>Aynı işi üç farklı soruyla tekrarla; tek cevap yanıltabilir.</li></ol>
 <h2>Hız neden değişiyor?</h2>
@@ -104,7 +104,7 @@ SAYFA = [
  dict(y='sss', ad='Sık sorulanlar', t='Mihenk Sık Sorulan Sorular: Ücret, Hak ve Gizlilik', d='Mihenk ücretsiz mi, günlük hak nasıl işliyor, sohbetler nerede duruyor, yazdıkların nereye gidiyor? Kısa ve açık cevaplar tek sayfada.',
   h='Merak ettiklerin.', a='Ücret, günlük hak, gizlilik ve modeller hakkında kısa cevaplar.', c='', cy='Mihenk’i aç', g='', b=sss(SSS) + '<p>Cevabını bulamadın mı? <a href="mailto:info@hkyazilim.com.tr">info@hkyazilim.com.tr</a> adresine yaz.</p>', q=SSS)]
 
-NE = {'magibu-melez': 'Varsayılan. PDF, belge, görsel ve web araması', 'ufakzeka-2': 'Kısa ve hızlı günlük sorular', 'tigin-9b': 'Sohbet ve metin yazma', 'kivilcim-bilge-9b': 'Verdiğin talimatı izleyen metin işleri', 'ersa-bilge-9b': 'Sohbet ve açıklama', 'cisimcik-4b': 'Boyut ve hız arasında orta yol', 'vorn-3b': 'Kod ve matematik soruları', 'kumru-2b': 'Kısa sorular'}
+NE = {'magibu-melez': 'Varsayılan. PDF, belge, görsel ve web araması', 'ufakzeka-2': 'Kısa ve hızlı günlük sorular', 'kivilcim-bilge-9b': 'Verdiğin talimatı izleyen metin işleri', 'ersa-bilge-9b': 'Sohbet ve açıklama', 'cisimcik-4b': 'Boyut ve hız arasında orta yol', 'vorn-3b': 'Kod ve matematik soruları', 'kumru-2b': 'Kısa sorular'}
 K = os.path.join(B, '../../llm/katalog.json')
 modeller = [m for m in json.load(open(K, encoding='utf-8'))['models'] if m['available']] if os.path.exists(K) else []
 satir = ''.join(f'<tr><td><a href="{E(m["url"])}" rel="noopener">{E(m["name"])}</a></td><td>{E(m["maker"])}</td><td>{E(m["size"])}</td><td>{NE.get(m["id"], E(m["description"]))}</td><td>{E(m["license"])}</td></tr>' for m in modeller)
@@ -123,7 +123,7 @@ def sayfa(t, d, y, govde, *g, robots=None):
     m = meta(t, d, f'{S}/{y}')
     if robots: m = m.replace('index,follow,max-image-preview:large', robots)
     link = ''.join(f'<a href="/{p["y"]}">{p["ad"]}</a>' for p in SAYFA)
-    return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">{m}{IKON}<link rel="preload" href="/f/n5.woff2" as="font" type="font/woff2" crossorigin><style>{CSS}</style>{ld(*g) if g else ''}</head><body><a class="atla" href="#icerik">İçeriğe geç</a><header class="ust"><a class="marka" href="/"><img src="/simge.svg?v=2" alt="" width="28" height="28">Mihenk</a><nav aria-label="Üst menü"><a class="gizle" href="/yapay-zeka-ile-pdf-hazirlama">PDF</a><a class="gizle" href="/sesli-yapay-zeka">Ses</a><a class="gizle" href="/yapay-zeka-modelleri-karsilastirma">Modeller</a><a class="dugme" href="/">Sohbete başla</a></nav></header><main id="icerik">{govde}</main><footer><nav aria-label="Sayfalar">{link}<a href="/indir">Telefona indir</a></nav><p>Mihenk, <a href="https://hkyazilim.com.tr">HK Yazılım</a> ve <a href="https://bilgicoderteam.tr">BilgiCoderTeam</a> tarafından geliştirilen bağımsız bir uygulamadır; model yapımcılarının resmî uygulaması değildir. Yapay zekâ hata yapabilir, önemli bilgileri doğrulayın.</p><p><a href="/gizlilik">Gizlilik</a> · <a href="/kosullar">Koşullar</a> · <a href="https://github.com/zynordev/mihenk" rel="noopener">GitHub</a></p></footer></body></html>'''
+    return f'''<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">{m}{IKON}<link rel="preload" href="/f/n5.woff2" as="font" type="font/woff2" crossorigin><style>{CSS}</style>{ld(*g) if g else ''}</head><body><a class="atla" href="#icerik">İçeriğe geç</a><header class="ust"><a class="marka" href="/"><img src="/simge.svg?v=2" alt="" width="28" height="28">Mihenk</a><nav aria-label="Üst menü"><a class="gizle" href="/yapay-zeka-ile-pdf-hazirlama">PDF</a><a class="gizle" href="/sesli-yapay-zeka">Ses</a><a class="gizle" href="/yapay-zeka-modelleri-karsilastirma">Modeller</a><a class="dugme" href="/">Sohbete başla</a></nav></header><main id="icerik">{govde}</main><footer><nav aria-label="Sayfalar">{link}<a href="/indir">Telefona indir</a></nav><p>Mihenk, <a href="https://hkyazilim.com.tr">HK Yazılım</a> ve <a href="https://bilgicoderteam.tr">BilgiCoderTeam</a> tarafından geliştirilen bağımsız bir uygulamadır; model yapımcılarının resmî uygulaması değildir. Yapay zekâ hata yapabilir, önemli bilgileri doğrulayın.</p><p><a href="/kosullar">Kullanım koşulları</a> · <a href="/kvkk">KVKK aydınlatma metni</a> · <a href="/gizlilik">Gizlilik</a> · <a href="https://github.com/zynordev/mihenk" rel="noopener">GitHub</a></p></footer></body></html>'''
 
 def yaz(ad, s): open(os.path.join(H, ad), 'w', encoding='utf-8').write(s)
 for p in SAYFA:
@@ -135,9 +135,18 @@ for p in SAYFA:
     c = dene(p['c']) if p['c'] else '/'
     diger = ''.join(f'<li><a href="/{o["y"]}">{E(o["t"].split(":")[0])}</a></li>' for o in SAYFA if o is not p)
     yaz(p['y'] + '.html', sayfa(p['t'], p['d'], p['y'], f'<article><div class="giris"><h1>{p["h"]}</h1><p>{p["a"]}</p><a class="dugme buyuk" href="{E(c)}">{p["cy"]}</a><small>Üyelik yok · günlük hakla ücretsiz</small></div>{p["g"]}<div class="yazi">{b}</div></article><section class="son"><h2>Devamı</h2><ul>{diger}</ul><p class="alt">Son güncelleme: {GUN_TR}</p></section>', *g))
+# Hukuki metinler web/hukuk/*.html içinde düz yazı olarak durur: değişince HUKUK_TR tarihini de güncelle
+HUKUK_TR = '27 Aralık 2026'
+HUKUK = [('kosullar', 'Kullanım koşulları', 'Mihenk Kullanım Koşulları', 'Mihenk’i kullanırken geçerli kurallar: yanıtların doğruluğu, yasaklı kullanım, günlük hak, lisanslar ve sorumluluğun sınırı.'),
+ ('kvkk', 'KVKK aydınlatma metni', 'Mihenk KVKK Aydınlatma Metni', 'Mihenk hangi kişisel verileri neden işler, ne kadar tutar, kimlere aktarır? 6698 sayılı KVKK kapsamındaki haklarınız ve başvuru yolu.'),
+ ('gizlilik', 'Gizlilik', 'Mihenk Gizlilik Politikası', 'Mesajlarınız kaydedilmez, sohbetler yalnız cihazınızda durur. Çerez, reklam ve izleme yok. Verilerin nereye gittiği kısaca burada.')]
+for y, ad, t, d in HUKUK:
+    ic = open(f'{B}/hukuk/{y}.html', encoding='utf-8').read()
+    g = [{'@type': 'WebPage', '@id': f'{S}/{y}', 'url': f'{S}/{y}', 'name': t, 'description': d, 'inLanguage': 'tr', 'isPartOf': {'@id': SITE['@id']}}, SITE, ORG, TEAM]
+    yaz(y + '.html', sayfa(f'{t}', d, y, f'<article><div class="giris"><h1>{ad}</h1><p>Son güncelleme: {HUKUK_TR}</p></div><div class="yazi">{ic}</div></article>', *g))
 yaz('404.html', sayfa('Sayfa bulunamadı | Mihenk', 'Aradığınız sayfa bu adreste yok.', '404', '<div class="giris"><h1>Bu sayfa yok.</h1><p>Adres değişmiş ya da yanlış yazılmış olabilir.</p><a class="dugme buyuk" href="/">Sohbete dön</a></div>', robots='noindex').replace(f'<link rel="canonical" href="{S}/404">', ''))
-yaz('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{S}/{y}</loc><lastmod>{GUN}</lastmod></url>\n' for y in ['', 'indir'] + [p['y'] for p in SAYFA]) + '</urlset>\n')
-yaz('llms.txt', f'# Mihenk\n\n> {ANA["d"]}\n\nMihenk, HK Yazılım ve BilgiCoderTeam tarafından geliştirilen bağımsız bir Türkçe yapay zekâ asistanıdır. Günlük hak: Magibu Melez için 10.000 token. Web sürümü açık; Android ve iPhone sürümleri test aşamasındadır.\n\n## Sayfalar\n- [Sohbet]({S}/)\n' + ''.join(f'- [{p["t"]}]({S}/{p["y"]}): {p["d"]}\n' for p in SAYFA) + f'- [Telefona indir]({S}/indir)\n\n## Kaynak\n- [Kod](https://github.com/zynordev/mihenk)\n- [BilgiCoderTeam](https://bilgicoderteam.tr)\n- [HK Yazılım](https://hkyazilim.com.tr)\n')
+yaz('sitemap.xml', '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + ''.join(f'  <url><loc>{S}/{y}</loc><lastmod>{GUN}</lastmod></url>\n' for y in ['', 'indir'] + [p['y'] for p in SAYFA] + [h[0] for h in HUKUK]) + '</urlset>\n')
+yaz('llms.txt', f'# Mihenk\n\n> {ANA["d"]}\n\nMihenk, HK Yazılım ve BilgiCoderTeam tarafından geliştirilen bağımsız bir Türkçe yapay zekâ asistanıdır. Günlük hak: Magibu Melez için 10.000 token. Web sürümü açık; Android ve iPhone sürümleri test aşamasındadır.\n\n## Sayfalar\n- [Sohbet]({S}/)\n' + ''.join(f'- [{p["t"]}]({S}/{p["y"]}): {p["d"]}\n' for p in SAYFA) + f'- [Telefona indir]({S}/indir)\n' + ''.join(f'- [{t}]({S}/{y}): {d}\n' for y, _, t, d in HUKUK) + '\n## Kaynak\n- [Kod](https://github.com/zynordev/mihenk)\n- [BilgiCoderTeam](https://bilgicoderteam.tr)\n- [HK Yazılım](https://hkyazilim.com.tr)\n')
 for k in ('f', 'g'):
     shutil.copytree(f'{B}/{k}', f'{H}/{k}', dirs_exist_ok=True)
 

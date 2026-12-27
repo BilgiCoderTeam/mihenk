@@ -862,15 +862,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
               ) : null}
             </View>
             {WEB && empty ? (
-              <WebOneriler
-                onaylandi={consented}
-                disabled={!model.available || !!busyId}
-                onPick={(metin, gonder) => {
-                  if (gonder) return void send(metin);
-                  composerRef.current?.setText(metin);
-                  composerRef.current?.focus();
-                }}
-              />
+              <WebOneriler onaylandi={consented} />
             ) : null}
             {/* Ekran içi katman: + menüsü ve model paneli burada, klavyenin hemen üstünde açılır */}
             <View ref={hostRef} style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>

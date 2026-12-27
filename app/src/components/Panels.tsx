@@ -81,7 +81,7 @@ export function ModelSheet(props: {
             <ToggleRow
               icon="globe-outline"
               label="Web araması"
-              hint="Güncel bilgi için internette arar"
+              hint={`Güncel bilgi için internette arar. Yalnız ${model.name}’de var.`}
               value={props.webSearch}
               onChange={props.onToggleWeb}
             />
@@ -355,8 +355,9 @@ export function SettingsSheet(props: {
             onPress={props.onCheckUpdate}
           /> : null}
           {Platform.OS !== 'web' ? <Row icon="sparkles-outline" label="Neler yapabilirim?" onPress={props.onShowIntro} /> : null}
-          <Row icon="shield-checkmark-outline" label="Gizlilik ve KVKK" onPress={() => WebBrowser.openBrowserAsync(LINKS.privacy)} />
           <Row icon="document-text-outline" label="Kullanım koşulları" onPress={() => WebBrowser.openBrowserAsync(LINKS.terms)} />
+          <Row icon="shield-checkmark-outline" label="KVKK aydınlatma metni" onPress={() => WebBrowser.openBrowserAsync(LINKS.kvkk)} />
+          <Row icon="lock-closed-outline" label="Gizlilik" onPress={() => WebBrowser.openBrowserAsync(LINKS.privacy)} />
           <Row icon="globe-outline" label="HK Yazılım" onPress={() => Linking.openURL(LINKS.site)} />
           {Platform.OS === 'web' ? <Row icon="people-outline" label="BilgiCoderTeam" onPress={() => Linking.openURL('https://bilgicoderteam.tr')} /> : null}
           <Row icon={copied ? 'checkmark-circle-outline' : 'key-outline'} label={copied ? 'Destek kodu kopyalandı' : 'Destek kodunu kopyala'} onPress={copySupportCode} last />
@@ -389,7 +390,7 @@ export function SettingsSheet(props: {
         </View>
         <Pressable onPress={() => WebBrowser.openBrowserAsync('https://bilge.gov.tr/license')}>
           <Text style={[styles.note, { color: t.muted }]}>
-            Kıvılcım, Tigin ve Ersa modelleri Bilge ile geliştirilmiştir (Built with Bilge).{' '}
+            Kıvılcım ve Ersa modelleri Bilge ile geliştirilmiştir (Built with Bilge).{' '}
             <Text style={{ color: t.accent }}>bilge.gov.tr/license</Text>
           </Text>
         </Pressable>

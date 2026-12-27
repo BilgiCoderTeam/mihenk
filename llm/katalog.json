@@ -14,14 +14,14 @@
       "supportsThinking": true,
       "license": "Apache 2.0",
       "url": "https://huggingface.co/alibayram/magibu-melez",
-      "group": "Hızlı · ekran kartında"
+      "group": "Hızlı · web araması var"
     },
     {
       "id": "ufakzeka-2",
       "name": "ufakzeka-2",
       "maker": "ufak AI",
       "size": "1.5B",
-      "description": "Küçük ve çok hızlı Türkçe model; günlük sorular, kısa yazılar ve basit hesaplar için.",
+      "description": "Küçük ve çok hızlı Türkçe model; günlük sorular, kısa yazılar ve basit hesaplar için. İnternete bakmaz.",
       "backend": "cpu",
       "available": true,
       "supportsImage": false,
@@ -29,30 +29,14 @@
       "supportsThinking": false,
       "license": "Apache 2.0",
       "url": "https://huggingface.co/ufakai/ufakzeka-2",
-      "group": "Deneysel · işlemcide"
-    },
-    {
-      "id": "tigin-9b",
-      "name": "Tigin-9B-Instruct",
-      "maker": "OrkhonAI",
-      "size": "9B",
-      "description": "Bilge-9B-Base üzerine eğitilmiş Türkçe sohbet modeli.",
-      "backend": "cpu",
-      "available": true,
-      "supportsImage": false,
-      "supportsWebSearch": false,
-      "supportsThinking": false,
-      "license": "Bilge Topluluk Lisansı 1.0",
-      "url": "https://huggingface.co/OrkhonAI/Tigin-9B-Instruct",
-      "builtWithBilge": true,
-      "group": "Deneysel · işlemcide"
+      "group": "Deneysel · web araması yok"
     },
     {
       "id": "kivilcim-bilge-9b",
       "name": "Kıvılcım-Bilge-9B-Instruct-TR",
       "maker": "merterbak",
       "size": "9B",
-      "description": "Bilge-9B-Base üzerine eğitilmiş Türkçe talimat modeli.",
+      "description": "Bilge-9B-Base üzerine eğitilmiş Türkçe talimat modeli. İnternete bakmaz.",
       "backend": "cpu",
       "available": true,
       "supportsImage": false,
@@ -61,14 +45,14 @@
       "license": "Bilge Topluluk Lisansı 1.0",
       "url": "https://huggingface.co/merterbak/Kivilcim-Bilge-9B-Instruct-TR",
       "builtWithBilge": true,
-      "group": "Deneysel · işlemcide"
+      "group": "Deneysel · web araması yok"
     },
     {
       "id": "ersa-bilge-9b",
       "name": "Ersa-Bilge-9B-Chat-TR",
       "maker": "ersaayan",
       "size": "9B",
-      "description": "Bilge-9B-Base üzerine eğitilmiş Türkçe sohbet modeli.",
+      "description": "Bilge-9B-Base üzerine eğitilmiş Türkçe sohbet modeli. İnternete bakmaz.",
       "backend": "cpu",
       "available": true,
       "supportsImage": false,
@@ -77,14 +61,14 @@
       "license": "Bilge Topluluk Lisansı 1.0",
       "url": "https://huggingface.co/ersaayan/Ersa-Bilge-9B-Chat-TR",
       "builtWithBilge": true,
-      "group": "Deneysel · işlemcide"
+      "group": "Deneysel · web araması yok"
     },
     {
       "id": "cisimcik-4b",
       "name": "Cisimcik-4B",
       "maker": "Cisimcik",
       "size": "4B",
-      "description": "Küçük ve hızlı Türkçe model.",
+      "description": "Küçük ve hızlı Türkçe model. İnternete bakmaz.",
       "backend": "cpu",
       "available": true,
       "supportsImage": false,
@@ -92,14 +76,14 @@
       "supportsThinking": false,
       "license": "Apache 2.0",
       "url": "https://huggingface.co/cisimcik/cisimcik-4b",
-      "group": "Deneysel · işlemcide"
+      "group": "Deneysel · web araması yok"
     },
     {
       "id": "vorn-3b",
       "name": "Vorn-1.0-3B",
       "maker": "Polyvorn",
       "size": "3B",
-      "description": "Kod ve matematik odaklı küçük model; cevaplamadan önce kısaca düşünür.",
+      "description": "Kod ve matematik odaklı küçük model; cevaplamadan önce kısaca düşünür. İnternete bakmaz.",
       "backend": "cpu",
       "available": true,
       "supportsImage": false,
@@ -107,14 +91,14 @@
       "supportsThinking": false,
       "license": "Apache 2.0",
       "url": "https://huggingface.co/Polyvorn/Vorn-1.0-3B",
-      "group": "Deneysel · işlemcide"
+      "group": "Deneysel · web araması yok"
     },
     {
       "id": "kumru-2b",
       "name": "Kumru-2B",
       "maker": "VNGRS",
       "size": "2B",
-      "description": "En küçük ve en hızlı model; kısa sorular için.",
+      "description": "En küçük ve en hızlı model; kısa sorular için. Güncel bilgi sorulursa uydurabilir; internete bakmaz.",
       "backend": "cpu",
       "available": true,
       "supportsImage": false,
@@ -122,14 +106,14 @@
       "supportsThinking": false,
       "license": "Apache 2.0",
       "url": "https://huggingface.co/vngrs/Kumru-2B",
-      "group": "Deneysel · işlemcide"
+      "group": "Deneysel · web araması yok"
     },
     {
       "id": "bilge-gemma3-27b-it",
       "name": "Bilge-gemma3-27B-it",
       "maker": "TÜBİTAK BİLGEM",
       "size": "27B",
-      "description": "Açık kaynak Türkçe sohbet modeli. Ekran kartı gerektirir; hazırlanıyor.",
+      "description": "Açık kaynak Türkçe sohbet modeli. Ekran kartı gerektirir; hazırlanıyor. İnternete bakmaz.",
       "backend": "cpu",
       "available": false,
       "supportsImage": false,
@@ -138,7 +122,7 @@
       "license": "Gemma Kullanım Koşulları + Bilge Ek Koşulları",
       "url": "https://huggingface.co/BILGEM-AI",
       "builtWithBilge": true,
-      "group": "Yakında"
+      "group": "Deneysel · web araması yok"
     }
   ]
 }
