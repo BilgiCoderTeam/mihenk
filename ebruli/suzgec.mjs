@@ -19,7 +19,10 @@ const YER = /^(cadde|bulvar|sokak|sokag|meydan|park|havaliman|havaalan|stad|kopr
 
 export const adlar = new Set();
 try {
-  for (const s of fs.readFileSync(new URL('./kisiler.txt', import.meta.url), 'utf8').split('\n')) if (s) adlar.add(s);
+  for (const raw of fs.readFileSync(new URL('./kisiler.txt', import.meta.url), 'utf8').split(/\r?\n/)) {
+    const s = raw.trim();
+    if (s) adlar.add(s);
+  }
 } catch (e) {
   console.error('kisiler.txt okunamadı', e.code);
 }
