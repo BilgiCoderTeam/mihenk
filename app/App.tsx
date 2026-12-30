@@ -32,12 +32,12 @@ import { Drawer } from './src/components/Drawer';
 import { BrandMark } from './src/components/BrandMark';
 import { VoiceMode, type AskHooks } from './src/components/VoiceMode';
 import { OverlayContext } from './src/components/Overlay';
-import { PressableScale, usePresence } from './src/components/Motion';
+import { PressableScale, usePresence, useSystemReducedMotion } from './src/components/Motion';
 import { Intro } from './src/components/Intro';
 import { UpdateSheet } from './src/components/UpdateSheet';
 import { uzunYanit } from './src/arkaplan';
 import { cizimYaz } from './src/dosya';
-import { EbruliOneriler } from './src/components/Ebruli';
+import { EbruliOneriler, MurekkepUcusu, type Ucus } from './src/components/Ebruli';
 import { ciz, EBRULI, ebruliDurum, type Bicim, type EbruliDurum } from './src/ebruli';
 import { checkUpdate, clearDownloads, snooze, snoozed, type Update } from './src/update';
 
@@ -141,6 +141,10 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
   const [gorselKipi, setGorselKipi] = useState(false);
   const [bicim, setBicim] = useState<Bicim>('kare');
   const [onizleme, setOnizleme] = useState<string | null>(null);
+  const [ucus, setUcus] = useState<Ucus | null>(null); // yazı kutusundan resme sıçrayan mürekkep
+  const [damlaBekler, setDamlaBekler] = useState<string | null>(null); // damla düşene kadar boş duracak çizim
+  const cerceveRef = useRef<ComponentRef<typeof View>>(null);
+  const durgun = useSystemReducedMotion();
   const ciziyor = gorselKipi && !!ebruli;
   const [quota, setQuota] = useState<number | null>(null); // Magibu'da bugün kalan pay, 0–1
   const [maxChars, setMaxChars] = useState(4000);
@@ -511,6 +515,29 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     }
   };
 
+  /** Yerler ölçülür (yeni sohbette kutu aşağı iner, liste kayar: yerleşim otursun diye kısa beklenir), damla uçar. */
+  const murekkepUcur = (id: string) => {
+    if (durgun) return;
+    setDamlaBekler(id);
+    const doldur = () => setDamlaBekler((x) => (x === id ? null : x));
+    const emniyet = setTimeout(doldur, 1600); // ölçülemezse de tekne dolar
+    setTimeout(() => {
+      const host = hostRef.current;
+      const c = cerceveRef.current;
+      if (!host || !c) return doldur();
+      host.measureInWindow((hx, hy) =>
+        c.measureInWindow((x, y, w, h) => {
+          if (!w || !h) return doldur();
+          composerRef.current?.yaziYeri((bx, by) => {
+            clearTimeout(emniyet);
+            setTimeout(doldur, 1600);
+            setUcus({ id, x0: bx - hx, y0: by - hy, x1: x - hx + w / 2, y1: y - hy + h / 2 });
+          });
+        }),
+      );
+    }, 130);
+  };
+
   /** Ebruli ile çizer; görsel yalnız bu cihazda saklanır. Çizim, sohbet modellerine giden geçmişe girmez (içeriği boştur). */
   const drawEbruli = async (conv: Conversation, prior: Message[], userMsg: Message, b: Bicim) => {
     const cizim: Message = { id: db.newId(), conversationId: conv.id, role: 'assistant', content: '', model: EBRULI, cizim: { bicim: b, surum: null }, createdAt: Date.now() + 1 };
@@ -519,7 +546,8 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
       const l = [...prior, userMsg, cizim];
       messagesRef.current = l;
       setMessages(l);
-      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: false }));
+      murekkepUcur(cizim.id);
     }
     const ac = new AbortController();
     abortRef.current = ac;
@@ -900,6 +928,8 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                     compareBusyId={comparing ? busyId : null}
                     question={question?.content}
                     onizleme={item.id === busyId ? onizleme : null}
+                    cerceveRef={item.id === busyId ? cerceveRef : undefined}
+                    dolu={item.id !== damlaBekler}
                   />
                   );
                 }}
@@ -957,6 +987,17 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
             <View ref={hostRef} style={StyleSheet.absoluteFill} pointerEvents="box-none" collapsable={false}>
               {overlayNode}
             </View>
+            {ucus && ucus.id === busyId ? (
+              <MurekkepUcusu
+                key={ucus.id}
+                ucus={ucus}
+                onIndi={() => {
+                  setDamlaBekler(null);
+                  Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium).catch(() => {});
+                }}
+                onBitti={() => setUcus(null)}
+              />
+            ) : null}
           </View>
         </KeyboardAvoidingView>
       </OverlayContext.Provider>

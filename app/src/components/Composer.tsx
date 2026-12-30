@@ -26,7 +26,7 @@ import { BicimSec, EbruliIsik, EbruliTus, EbruliZemin, KREM, KREM_SOLUK, NOKTA, 
 
 export type Attachment = { uri: string; dataUrl: string };
 
-export type ComposerHandle = { focus: () => void; setText: (s: string) => void };
+export type ComposerHandle = { focus: () => void; setText: (s: string) => void; yaziYeri: (f: (x: number, y: number) => void) => void };
 
 type Props = {
   model: ModelInfo;
@@ -72,6 +72,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   const { height: winH, width: winW } = useWindowDimensions();
   const dar = WEB && winW < 400; // 360'lık telefonlarda "Magibu Melez" kesilmeden sığsın
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const kutuRef = useRef<ComponentRef<typeof View>>(null);
   const plusRef = useRef<ComponentRef<typeof View>>(null);
   const [text, setText] = useState('');
   const [focused, setFocused] = useState(false);
@@ -90,6 +91,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   useImperativeHandle(ref, () => ({
     focus: () => inputRef.current?.focus(),
     setText: (s: string) => setText(s),
+    // Mürekkebin sıçradığı nokta: yazının başladığı yerin biraz sağı, kutunun üst kenarı
+    yaziYeri: (f) => kutuRef.current?.measureInWindow((x, y, w) => f(x + Math.min(w * 0.3, 150), y + 22)),
   }));
 
   // Klavye geri tuşuyla kapatılınca odak kalkmaz; kutuyu küçültmek için odağı biz kaldırırız.
@@ -310,7 +313,6 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   useEffect(() => () => showOverlay(null), [showOverlay]);
 
   // Ebru, düğmenin olduğu yerden yayılır
-  const kutuRef = useRef<ComponentRef<typeof View>>(null);
   const tusRef = useRef<ComponentRef<typeof View>>(null);
   const [kutu, setKutu] = useState({ w: 0, h: 0 });
   const [merkez, setMerkez] = useState<Patlama>({ x: 60, y: 60 });

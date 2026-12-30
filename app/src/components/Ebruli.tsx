@@ -1,12 +1,12 @@
-import { forwardRef, useEffect, useState, type ComponentRef } from 'react';
+import { forwardRef, useEffect, useRef, useState, type ComponentRef, type Ref } from 'react';
 import { Image, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
   FadeIn,
-  type SharedValue,
   useAnimatedStyle,
   useSharedValue,
+  withDelay,
   withRepeat,
   withSequence,
   withSpring,
@@ -164,6 +164,128 @@ export function EbruliIsik({ acik, stil }: { acik: boolean; stil: object }) {
   );
 }
 
+export type Ucus = { id: string; x0: number; y0: number; x1: number; y1: number };
+const BOYALAR = [
+  { renk: NOKTA, boy: 36, gec: 0, dx: 0, dy: 0 },
+  { renk: '#1FAABE', boy: 15, gec: 55, dx: -20, dy: 12 },
+  { renk: '#DEA728', boy: 11, gec: 95, dx: 22, dy: 6 },
+  { renk: '#5B3FBE', boy: 13, gec: 125, dx: 9, dy: 22 },
+  { renk: KREM, boy: 6, gec: 160, dx: -9, dy: -14 },
+];
+const TOPLAN = 170; // kutunun üstünde birikme
+const UCUS = 560;
+
+function UcanDamla({ u, d }: { u: Ucus; d: (typeof BOYALAR)[number] }) {
+  const b = useSharedValue(0); // birikme
+  const p = useSharedValue(0); // uçuş
+  useEffect(() => {
+    b.set(withDelay(d.gec / 2, withTiming(1, { duration: TOPLAN, easing: easeOut })));
+    p.set(withDelay(TOPLAN + d.gec, withTiming(1, { duration: UCUS, easing: Easing.linear })));
+    return () => {
+      cancelAnimation(b);
+      cancelAnimation(p);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const X = u.x1 + d.dx - u.x0;
+  const Y = u.y1 + d.dy - u.y0;
+  // Tepe noktası hedefin üstünde kalsın: damla resme yukarıdan düşer
+  const H = Math.max(60, Math.min(130, Math.abs(Y) * 0.3)) + Math.max(0, -Y) * 0.25;
+  const s = useAnimatedStyle(() => {
+    const t = p.get();
+    const vx = X;
+    const vy = Y - 4 * H * (1 - 2 * t);
+    const hiz = t > 0 && t < 1 ? Math.min(1, Math.hypot(vx, vy) / 900) : 0;
+    return {
+      opacity: t >= 1 ? 0 : Math.min(1, b.get() * 2),
+      transform: [
+        { translateX: X * t },
+        { translateY: Y * t - 4 * H * t * (1 - t) },
+        { rotate: `${Math.atan2(vy, vx)}rad` },
+        { scaleX: b.get() * (1 + hiz * 0.75) },
+        { scaleY: b.get() * (1 - hiz * 0.28) },
+      ],
+    };
+  });
+  return <Animated.View style={[{ position: 'absolute', left: u.x0 - d.boy / 2, top: u.y0 - d.boy / 2, width: d.boy, height: d.boy, borderRadius: d.boy / 2, backgroundColor: d.renk }, s]} />;
+}
+
+/** İstek gönderilince mürekkep yazı kutusundan sıçrar, resmin yerine düşer. */
+export function MurekkepUcusu({ ucus, onIndi, onBitti }: { ucus: Ucus; onIndi: () => void; onBitti: () => void }) {
+  useEffect(() => {
+    // Ebru, damla suya değerken açılmaya başlasın: ekranın yenilenme payı kadar erken
+    const a = setTimeout(onIndi, TOPLAN + UCUS - 70);
+    const z = setTimeout(onBitti, TOPLAN + UCUS + 260);
+    return () => {
+      clearTimeout(a);
+      clearTimeout(z);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill} accessible={false}>
+      {BOYALAR.map((d, i) => (
+        <UcanDamla key={i} u={ucus} d={d} />
+      ))}
+    </View>
+  );
+}
+
+/** Bekleme teknesi: damla düşene kadar siyah su, düşünce halkalar açılır ve ebru yayılır. */
+function Tekne({ genis, yuksek, dolu }: { genis: number; yuksek: number; dolu: boolean }) {
+  const v = useSharedValue(dolu ? 1 : 0);
+  const ilk = useRef(true);
+  useEffect(() => {
+    if (ilk.current && dolu) return;
+    ilk.current = false;
+    if (dolu) v.set(withTiming(1, { duration: 900, easing: Easing.bezier(0.12, 0.8, 0.3, 1) }));
+  }, [dolu, v]);
+  const R = Math.hypot(genis, yuksek) / 2 + 4;
+  const cx = genis / 2;
+  const cy = yuksek / 2;
+  const daire = useAnimatedStyle(() => {
+    const k = v.get() * R;
+    return { left: cx - k, top: cy - k, width: 2 * k, height: 2 * k, borderRadius: k };
+  });
+  const ic = useAnimatedStyle(() => {
+    const k = v.get() * R;
+    return { left: k - cx, top: k - cy };
+  });
+  return (
+    <View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', overflow: 'hidden' }]}>
+      <Animated.View style={[{ position: 'absolute', overflow: 'hidden' }, daire]}>
+        <Animated.View style={[{ position: 'absolute', width: genis, height: yuksek }, ic]}>
+          <Yuzen genis={genis} yuksek={yuksek} hiz={5200} />
+        </Animated.View>
+      </Animated.View>
+      {['#EE5A34', '#1FAABE', KREM].map((renk, i) => (
+        <Halka key={renk} v={v} renk={renk} i={i} cx={cx} cy={cy} />
+      ))}
+      {Array.from({ length: 9 }, (_, i) => (
+        <Sicrama key={i} v={v} i={i} cx={cx} cy={cy} />
+      ))}
+    </View>
+  );
+}
+type Deger = ReturnType<typeof useSharedValue<number>>;
+function Halka({ v, renk, i, cx, cy }: { v: Deger; renk: string; i: number; cx: number; cy: number }) {
+  const s = useAnimatedStyle(() => {
+    const t = Math.max(0, v.get() - i * 0.12) / (1 - i * 0.12);
+    return { opacity: v.get() > 0 ? (1 - t) * 0.9 : 0, transform: [{ scale: 0.1 + t * (1.5 - i * 0.25) }] };
+  });
+  return <Animated.View style={[{ position: 'absolute', left: cx - 110, top: cy - 110, width: 220, height: 220, borderRadius: 110, borderWidth: 3, borderColor: renk }, s]} />;
+}
+function Sicrama({ v, i, cx, cy }: { v: Deger; i: number; cx: number; cy: number }) {
+  const aci = (i / 9) * Math.PI * 2 + 0.3;
+  const uzak = 62 + (i % 3) * 26;
+  const boy = 6 + (i % 4) * 2;
+  const s = useAnimatedStyle(() => {
+    const t = v.get();
+    return { opacity: t > 0 ? 1 - t : 0, transform: [{ translateX: Math.cos(aci) * uzak * t }, { translateY: Math.sin(aci) * uzak * t - 46 * t * (1 - t) }, { scale: 1 - t * 0.5 }] };
+  });
+  return <Animated.View style={[{ position: 'absolute', left: cx - boy / 2, top: cy - boy / 2, width: boy, height: boy, borderRadius: boy, backgroundColor: BOYALAR[i % 4].renk }, s]} />;
+}
+
 export function BicimSec({ secili, onSec }: { secili: Bicim; onSec: (b: Bicim) => void }) {
   return (
     <View style={st.bicimler} accessibilityRole="radiogroup">
@@ -204,7 +326,7 @@ export function EbruliOneriler({ onSec }: { onSec: (s: string) => void }) {
 }
 
 /** Asistan tarafındaki çizim: beklerken ebru teknesi, sonra görselin kendisi. */
-export function EbruliYanit({ message, streaming, status, onizleme, onRetry, istek }: { message: Message; streaming?: boolean; status?: string | null; onizleme?: string | null; onRetry?: (id: string) => void; istek?: string }) {
+export function EbruliYanit({ message, streaming, status, onizleme, onRetry, istek, cerceveRef, dolu = true }: { message: Message; streaming?: boolean; status?: string | null; onizleme?: string | null; onRetry?: (id: string) => void; istek?: string; cerceveRef?: Ref<ComponentRef<typeof View>>; dolu?: boolean }) {
   const t = useTheme();
   const { width, height } = useWindowDimensions();
   const [buyuk, setBuyuk] = useState(false);
@@ -225,8 +347,8 @@ export function EbruliYanit({ message, streaming, status, onizleme, onRetry, ist
   return (
     <View style={{ marginVertical: 10 }}>
       {streaming || (adres && !bozuk) ? (
-        <Pressable onPress={() => setBuyuk(true)} disabled={!adres} style={[st.cerceve, boy]} accessibilityRole={adres ? 'imagebutton' : undefined} accessibilityLabel={adres ? `${istek ?? 'Çizim'}, büyüt` : undefined}>
-          {adres ? null : <Yuzen genis={boy.width} yuksek={boy.height} hiz={5200} />}
+        <Pressable ref={cerceveRef} onPress={() => setBuyuk(true)} disabled={!adres} style={[st.cerceve, boy]} accessibilityRole={adres ? 'imagebutton' : undefined} accessibilityLabel={adres ? `${istek ?? 'Çizim'}, büyüt` : undefined}>
+          {adres ? null : <Tekne genis={boy.width} yuksek={boy.height} dolu={dolu} />}
           {!adres && onizleme ? <Image source={{ uri: onizleme }} style={[StyleSheet.absoluteFill, boy, { transform: [{ scale: 1.04 }] }]} blurRadius={3} fadeDuration={0} /> : null}
           {adres ? (
             <Animated.View entering={FadeIn.duration(500)} style={StyleSheet.absoluteFill}>

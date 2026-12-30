@@ -1,4 +1,4 @@
-import { useEffect, memo, useMemo, useState } from 'react';
+import { useEffect, memo, useMemo, useState, type ComponentRef, type Ref } from 'react';
 import { Platform, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useSharedValue, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import * as Clipboard from 'expo-clipboard';
@@ -62,9 +62,12 @@ type Props = {
   compareBusyId?: string | null;
   /** Ebruli çizerken gelen ara görüntü */
   onizleme?: string | null;
+  /** Mürekkep damlasının düşeceği yer; `dolu` olana kadar tekne boş durur */
+  cerceveRef?: Ref<ComponentRef<typeof View>>;
+  dolu?: boolean;
 };
 
-function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFeedbackInteracted, onCompare, compareDisabled, compareBusyId, question, onizleme }: Props) {
+function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFeedbackInteracted, onCompare, compareDisabled, compareBusyId, question, onizleme, cerceveRef, dolu }: Props) {
   const t = useTheme();
   const [showThinking, setShowThinking] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -153,7 +156,7 @@ function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFe
     );
   }
 
-  if (message.model === EBRULI) return <EbruliYanit message={message} streaming={streaming} status={status} onizleme={onizleme} onRetry={onRetry} istek={question} />;
+  if (message.model === EBRULI) return <EbruliYanit message={message} streaming={streaming} status={status} onizleme={onizleme} onRetry={onRetry} istek={question} cerceveRef={cerceveRef} dolu={dolu} />;
 
   return (
     <View style={styles.assistantRow}>
