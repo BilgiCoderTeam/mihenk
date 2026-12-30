@@ -38,7 +38,7 @@ import { UpdateSheet } from './src/components/UpdateSheet';
 import { uzunYanit } from './src/arkaplan';
 import { cizimYaz } from './src/dosya';
 import { EbruliOneriler, MurekkepUcusu, type Ucus } from './src/components/Ebruli';
-import { ciz, EBRULI, ebruliDurum, type Bicim, type EbruliDurum } from './src/ebruli';
+import { ciz, EBRULI, ebruliDurum, ebruliUyandir, type Bicim, type EbruliDurum } from './src/ebruli';
 import { checkUpdate, clearDownloads, snooze, snoozed, type Update } from './src/update';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -332,6 +332,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     setGorselKipi((v) => !v);
     if (!gorselKipi) {
       ebruliBak();
+      if (deviceId.current) ebruliUyandir(deviceId.current);
       composerRef.current?.focus();
     }
   };

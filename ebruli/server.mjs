@@ -114,6 +114,7 @@ const siradaki = () => {
 };
 
 const kalan = (c, a) => Math.max(0, Math.min(HAK - kullanilan(c), ADRES_HAK - kullanilan(a), GUNLUK - sayac.toplam));
+let sonUyandirma = 0;
 let durumBellek = { an: 0, acik: false, surum: null };
 const modelDurumu = () =>
   new Promise((ok) => {
@@ -148,6 +149,15 @@ export const sunucu = http.createServer(async (q, r) => {
       const d = await modelDurumu();
       return json(r, 200, { acik: d.acik, surum: d.surum, hak: HAK, kalan: c ? kalan(c, a) : 0 });
     }
+    // Kullanıcı görsel kipini açtı: kart eğitimdeyse çizim sunucusu şimdiden uyansın. Hakkı biten uyandıramaz.
+    if (yol === '/uyandir' && q.method === 'POST' && c && /^application\/json/.test(q.headers['content-type'] || '')) {
+      q.resume();
+      if (kalan(c, a) > 0 && Date.now() - sonUyandirma > 5000) {
+        sonUyandirma = Date.now();
+        http.get({ ...MODEL, path: '/uyandir', timeout: 4000 }, (y) => y.resume()).on('error', () => {}).on('timeout', function () { this.destroy(); });
+      }
+      return json(r, 202, {});
+    }
     if (yol !== '/ciz' || q.method !== 'POST') return json(r, 404, {});
     // JSON başlığı ve cihaz kodu başka sitelerin sayfasından gönderilemez (tarayıcı önce izin sorar, izin vermiyoruz)
     if (!c || !/^application\/json/.test(q.headers['content-type'] || '')) return hata(r, 400, 'bilinmiyor');
@@ -181,7 +191,7 @@ export const sunucu = http.createServer(async (q, r) => {
       yaz: (o) => !kapandi && r.write(JSON.stringify(o) + '\n'),
       basla() {
         const v = JSON.stringify({ istek, tarz: '', bicim, tohum: Number.isSafeInteger(g.tohum) ? g.tohum : null });
-        m = http.request({ ...MODEL, path: '/ciz', method: 'POST', timeout: 180000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(v) } }, (y) => {
+        m = http.request({ ...MODEL, path: '/ciz', method: 'POST', timeout: 300000, headers: { 'Content-Type': 'application/json', 'Content-Length': Buffer.byteLength(v) } }, (y) => {
           if (y.statusCode !== 200) {
             y.resume();
             return son(y.statusCode === 503 ? 'kalabalik' : 'bilinmiyor');

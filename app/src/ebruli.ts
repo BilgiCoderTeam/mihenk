@@ -30,6 +30,11 @@ export async function ebruliDurum(deviceId: string): Promise<EbruliDurum | null>
   }
 }
 
+/** Düğmeye basılınca: kart o sırada ders çalışıyorsa çizim sunucusu, kullanıcı yazarken açılmaya başlar. */
+export function ebruliUyandir(deviceId: string) {
+  fetch(`${EBRULI_BASE}/uyandir`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Device-Id': deviceId }, body: '{}' }).catch(() => {});
+}
+
 type Olaylar = { onDurum: (s: string) => void; onOnizleme: (dataUri: string) => void; onKalan: (n: number) => void };
 
 /** Çizer ve PNG'yi base64 olarak döner; durdurulursa null. */
@@ -65,6 +70,7 @@ export async function ciz(istek: string, bicim: Bicim, deviceId: string, o: Olay
     if (typeof d.kalan === 'number') o.onKalan(d.kalan);
     switch (d.tur) {
       case 'sira': o.onDurum(d.onunde > 0 ? `Sırada, önünüzde ${d.onunde} çizim var` : 'Sıra sizde'); break;
+      case 'uyaniyor': o.onDurum('Ebruli uyanıyor, bir dakika kadar sürer'); break;
       case 'anliyor': o.onDurum('İsteğiniz okunuyor'); break;
       case 'anladi': o.onDurum('Boyalar hazırlanıyor'); break;
       case 'adim':

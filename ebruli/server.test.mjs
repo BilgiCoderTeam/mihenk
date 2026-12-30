@@ -6,12 +6,14 @@ import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
+let uyandi = 0;
 let ayni = 0;
 let enCok = 0;
 let sayi = 0;
 let kip = 'iyi';
 let bekle = 20;
 const model = http.createServer((q, r) => {
+  if (q.url === '/uyandir') uyandi++;
   if (q.method === 'GET') return r.end(JSON.stringify({ hazir: true, surum: '2.5.0' }));
   sayi++;
   enCok = Math.max(enCok, ++ayni);
@@ -89,6 +91,15 @@ test('gerçek kişi modele hiç gitmez', async () => {
   const n = sayi;
   assert.equal((await ciz(randomUUID(), '10.0.0.5', 'Barış Manço sahnede')).son.neden, 'kisi');
   assert.equal(sayi, n);
+});
+test('düğmeye basınca model uyandırılır, hakkı biten uyandıramaz', async () => {
+  const iste = (c, ip) => fetch(U + '/uyandir', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json', 'X-Device-Id': c, 'X-Forwarded-For': ip } });
+  assert.equal((await iste(randomUUID(), '10.0.0.2')).status, 202); // ağın hakkı yukarıda bitti
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(uyandi, 0);
+  assert.equal((await iste(randomUUID(), '10.0.0.7')).status, 202);
+  await new Promise((ok) => setTimeout(ok, 60));
+  assert.equal(uyandi, 1);
 });
 test('bozuk istek reddedilir', async () => {
   assert.equal((await ciz('kod', '10.0.0.6')).kod, 400);
