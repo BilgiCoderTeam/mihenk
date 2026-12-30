@@ -9,7 +9,6 @@ import Animated, {
   withDelay,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import { Ionicons } from '@expo/vector-icons';
@@ -53,7 +52,7 @@ function Yuzen({ genis, yuksek, hiz = 9000, serit }: { genis: number; yuksek: nu
   }, [durgun, hiz]);
   const w = Math.max(genis * 1.12, yuksek * EBRU_ORAN * 1.12);
   const h = serit ? Math.min(w / EBRU_ORAN, yuksek * 2.5) : w / EBRU_ORAN;
-  const st = useAnimatedStyle(() => ({ transform: [{ translateX: (s.get() - 0.5) * w * 0.07 }, { translateY: (0.5 - s.get()) * h * 0.05 }, { scale: 1.04 + s.get() * 0.08 }] }));
+  const st = useAnimatedStyle(() => ({ transform: [{ translateX: (s.get() - 0.5) * w * 0.07 }, { translateY: (0.5 - s.get()) * h * 0.05 }, { scale: 1.08 }] }));
   return (
     <Animated.View style={[{ position: 'absolute', left: (genis - w) / 2, top: (yuksek - h) / 2, width: w, height: h }, st]}>
       <Image source={EBRU} style={{ width: w, height: h }} resizeMode="stretch" fadeDuration={0} />
@@ -66,17 +65,14 @@ export const EbruliTus = forwardRef<ComponentRef<typeof View>, { acik: boolean; 
   const t = useTheme();
   const durgun = useSystemReducedMotion();
   const v = useSharedValue(acik ? 1 : 0);
-  const zip = useSharedValue(1);
   useEffect(() => {
     v.set(withTiming(acik ? 1 : 0, { duration: durgun ? 0 : acik ? 420 : 200, easing: easeOut }));
-    if (acik && !durgun) zip.set(withSequence(withTiming(1.13, { duration: 110, easing: easeOut }), withSpring(1, { damping: 7, stiffness: 190 })));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [acik]);
   const W = dar ? 38 : 82;
-  const zipSt = useAnimatedStyle(() => ({ transform: [{ scale: zip.get() }] }));
   const ebruSt = useAnimatedStyle(() => ({ opacity: Math.min(1, v.get() * 2), transform: [{ scale: 0.15 + v.get() * 0.85 }] }));
   return (
-    <Animated.View ref={ref} collapsable={false} style={zipSt}>
+    <View ref={ref} collapsable={false}>
       <PressableScale
         onPress={onPress}
         hitSlop={6}
@@ -95,7 +91,7 @@ export const EbruliTus = forwardRef<ComponentRef<typeof View>, { acik: boolean; 
         </Animated.View>
         {dar ? <View style={st.damla} /> : <Ad />}
       </PressableScale>
-    </Animated.View>
+    </View>
   );
 });
 
