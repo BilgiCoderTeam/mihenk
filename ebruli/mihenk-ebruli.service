@@ -1,0 +1,27 @@
+[Unit]
+Description=Mihenk Ebruli kapisi (herkese acik gorsel cizimi)
+After=network-online.target ebruli-atolye-tunel.service
+[Service]
+ExecStart=/usr/bin/node /opt/mihenk-ebruli/server.mjs
+DynamicUser=yes
+User=mihenk-ebruli
+StateDirectory=mihenk-ebruli
+StateDirectoryMode=0700
+Restart=always
+RestartSec=3
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+IPAddressDeny=any
+IPAddressAllow=localhost
+CapabilityBoundingSet=
+MemoryMax=300M
+UMask=0077
+[Install]
+WantedBy=multi-user.target

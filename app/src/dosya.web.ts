@@ -59,3 +59,12 @@ export async function sesIndir(url: string): Promise<string> {
   if (parcalar.length > 16) URL.revokeObjectURL(parcalar.shift()!);
   return u;
 }
+
+/** Ebruli çizimleri mesajla birlikte bu tarayıcıda durur */
+export const cizimYaz = (_id: string, png: string) => `data:image/png;base64,${png}`;
+export const cizimAdres = (uri: string) => uri;
+export async function cizimPaylas(adres: string, ad: string) {
+  const u = URL.createObjectURL(await (await fetch(adres)).blob());
+  await pdfPaylas({ name: ad, url: u });
+  setTimeout(() => URL.revokeObjectURL(u), 10000);
+}

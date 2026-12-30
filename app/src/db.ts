@@ -1,6 +1,8 @@
 import * as SQLite from 'expo-sqlite';
 import * as Crypto from 'expo-crypto';
 import type { DocRef, Source } from './api';
+import { cizimleriSil, cizimSil } from './dosya';
+import type { CizimBilgi } from './ebruli';
 
 export type Conversation = { id: string; title: string; model: string; updatedAt: number };
 
@@ -19,6 +21,8 @@ export type Message = {
   model?: string | null;
   /** Aynı soruya başka modellerin cevapları; sohbet geçmişine karışmaz */
   comparisons?: Comparison[] | null;
+  /** Yalnız Ebruli çizimlerinde (model: 'ebruli'); görsel imageUri'dedir */
+  cizim?: CizimBilgi | null;
   createdAt: number;
 };
 
@@ -47,7 +51,7 @@ function db() {
       `);
       // Sonradan eklenen sütunlar (önceki sürümden güncelleyenler için)
       const cols = (await d.getAllAsync<{ name: string }>('PRAGMA table_info(messages)')).map((c) => c.name);
-      for (const c of ['model', 'comparisons', 'doc_name']) if (!cols.includes(c)) await d.execAsync(`ALTER TABLE messages ADD COLUMN ${c} TEXT`);
+      for (const c of ['model', 'comparisons', 'doc_name', 'cizim']) if (!cols.includes(c)) await d.execAsync(`ALTER TABLE messages ADD COLUMN ${c} TEXT`);
       return d;
     })();
   }
@@ -77,13 +81,14 @@ export async function renameConversation(id: string, title: string) {
 
 export async function deleteConversation(id: string) {
   const d = await db();
-  const msgs = await d.getAllAsync<{ id: string; comparisons: string | null }>(
-    'SELECT id, comparisons FROM messages WHERE conversation_id = ?',
+  const msgs = await d.getAllAsync<{ id: string; comparisons: string | null; image_uri: string | null }>(
+    'SELECT id, comparisons, image_uri FROM messages WHERE conversation_id = ?',
     id,
   );
   const kvKeys: string[] = [`doc:${id}`];
   for (const m of msgs) {
     kvKeys.push(`rating:${m.id}`);
+    cizimSil(m.image_uri);
     if (m.comparisons) {
       try {
         const list = JSON.parse(m.comparisons) as Comparison[];
@@ -101,6 +106,7 @@ export async function deleteConversation(id: string) {
 export async function deleteAllConversations() {
   const d = await db();
   await d.runAsync('DELETE FROM conversations');
+  cizimleriSil();
   await d.runAsync("DELETE FROM kv WHERE k LIKE 'doc:%' OR k LIKE 'rating:%'");
 }
 
@@ -118,17 +124,18 @@ export async function getMessages(conversationId: string): Promise<Message[]> {
     model: r.model,
     comparisons: r.comparisons ? JSON.parse(r.comparisons) : null,
     docName: r.doc_name ?? null,
+    cizim: r.cizim ? JSON.parse(r.cizim) : null,
     createdAt: r.created_at,
   }));
 }
 
 export async function saveMessage(m: Message) {
   await (await db()).runAsync(
-    `INSERT OR REPLACE INTO messages (id, conversation_id, role, content, thinking, sources, image_uri, error, model, comparisons, doc_name, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT OR REPLACE INTO messages (id, conversation_id, role, content, thinking, sources, image_uri, error, model, comparisons, doc_name, cizim, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     m.id, m.conversationId, m.role, m.content, m.thinking ?? null,
     m.sources ? JSON.stringify(m.sources) : null, m.imageUri ?? null, m.error ?? null, m.model ?? null,
-    m.comparisons?.length ? JSON.stringify(m.comparisons) : null, m.docName ?? null, m.createdAt,
+    m.comparisons?.length ? JSON.stringify(m.comparisons) : null, m.docName ?? null, m.cizim ? JSON.stringify(m.cizim) : null, m.createdAt,
   );
 }
 
@@ -137,7 +144,9 @@ export async function saveComparisons(messageId: string, list: Comparison[]) {
 }
 
 export async function deleteMessage(id: string) {
-  await (await db()).runAsync('DELETE FROM messages WHERE id = ?', id);
+  const d = await db();
+  cizimSil((await d.getFirstAsync<{ image_uri: string | null }>('SELECT image_uri FROM messages WHERE id = ?', id))?.image_uri);
+  await d.runAsync('DELETE FROM messages WHERE id = ?', id);
 }
 
 export async function getSetting(k: string): Promise<string | null> {

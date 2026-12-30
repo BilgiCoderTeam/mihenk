@@ -58,3 +58,33 @@ export async function sesIndir(url: string): Promise<string> {
   const out = await File.downloadFileAsync(url, new File(clipDir, `c${++clipNo % 16}.mp3`), { idempotent: true });
   return out.uri;
 }
+
+/** Ebruli çizimleri uygulamanın kendi klasöründe durur; klasör yolu güncellemede değişebildiği için yalnız ad saklanır. */
+const cizimDir = () => new Directory(Paths.document, 'ebruli');
+export function cizimYaz(id: string, png: string): string {
+  const dir = cizimDir();
+  if (!dir.exists) dir.create({ intermediates: true, idempotent: true });
+  const f = new File(dir, `${id}.png`);
+  if (f.exists) f.delete();
+  f.create();
+  f.write(png, { encoding: 'base64' });
+  return `ebruli:${id}.png`;
+}
+export const cizimAdres = (uri: string) => (uri.startsWith('ebruli:') ? new File(cizimDir(), uri.slice(7)).uri : uri);
+export async function cizimPaylas(adres: string, _ad: string) {
+  await Sharing.shareAsync(adres, { mimeType: 'image/png', dialogTitle: 'Çizimi paylaş' });
+}
+/** Sohbet silinince çizim de cihazdan silinir */
+export function cizimSil(uri: string | null | undefined) {
+  if (!uri?.startsWith('ebruli:')) return;
+  try {
+    const f = new File(cizimDir(), uri.slice(7));
+    if (f.exists) f.delete();
+  } catch {}
+}
+export function cizimleriSil() {
+  try {
+    const d = cizimDir();
+    if (d.exists) d.delete();
+  } catch {}
+}

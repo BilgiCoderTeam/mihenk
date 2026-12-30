@@ -22,6 +22,8 @@ import { MathSvg } from './MathSvg';
 import { RichMarkdown } from './RichMarkdown';
 import { Gorseller, gorselAyir } from './Gorseller';
 import { easeInOut, fonts, useTheme } from '../theme';
+import { EBRULI } from '../ebruli';
+import { EbruliYanit } from './Ebruli';
 
 const WEB = Platform.OS === 'web';
 
@@ -58,9 +60,11 @@ type Props = {
   question?: string;
   /** Şu an yazılan karşılaştırma cevabının kimliği */
   compareBusyId?: string | null;
+  /** Ebruli çizerken gelen ara görüntü */
+  onizleme?: string | null;
 };
 
-function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFeedbackInteracted, onCompare, compareDisabled, compareBusyId, question }: Props) {
+function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFeedbackInteracted, onCompare, compareDisabled, compareBusyId, question, onizleme }: Props) {
   const t = useTheme();
   const [showThinking, setShowThinking] = useState(false);
   const [copied, setCopied] = useState(false);
@@ -148,6 +152,8 @@ function MessageBubbleImpl({ message, streaming, status, onRetry, feedback, onFe
       </View>
     );
   }
+
+  if (message.model === EBRULI) return <EbruliYanit message={message} streaming={streaming} status={status} onizleme={onizleme} onRetry={onRetry} istek={question} />;
 
   return (
     <View style={styles.assistantRow}>

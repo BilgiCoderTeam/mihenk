@@ -36,6 +36,9 @@ import { PressableScale, usePresence } from './src/components/Motion';
 import { Intro } from './src/components/Intro';
 import { UpdateSheet } from './src/components/UpdateSheet';
 import { uzunYanit } from './src/arkaplan';
+import { cizimYaz } from './src/dosya';
+import { EbruliOneriler } from './src/components/Ebruli';
+import { ciz, EBRULI, ebruliDurum, type Bicim, type EbruliDurum } from './src/ebruli';
 import { checkUpdate, clearDownloads, snooze, snoozed, type Update } from './src/update';
 
 SplashScreen.preventAutoHideAsync().catch(() => {});
@@ -133,6 +136,12 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
   const [thinking, setThinking] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [status, setStatus] = useState<string | null>(null);
+  // Ebruli: görsel kipi. Durum null ise (hizmet yok) düğme görünmez
+  const [ebruli, setEbruli] = useState<EbruliDurum | null>(null);
+  const [gorselKipi, setGorselKipi] = useState(false);
+  const [bicim, setBicim] = useState<Bicim>('kare');
+  const [onizleme, setOnizleme] = useState<string | null>(null);
+  const ciziyor = gorselKipi && !!ebruli;
   const [quota, setQuota] = useState<number | null>(null); // Magibu'da bugün kalan pay, 0–1
   const [maxChars, setMaxChars] = useState(4000);
   const [sheet, setSheet] = useState<'none' | 'settings'>('none');
@@ -310,6 +319,19 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     }
   };
 
+  const ebruliBak = useCallback(() => {
+    if (!deviceId.current) return;
+    ebruliDurum(deviceId.current).then((d) => d && setEbruli(d));
+  }, []);
+  const ebruliAc = () => {
+    Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Heavy).catch(() => {});
+    setGorselKipi((v) => !v);
+    if (!gorselKipi) {
+      ebruliBak();
+      composerRef.current?.focus();
+    }
+  };
+
   const refreshConversations = useCallback(() => db.listConversations().then(setConversations), []);
 
   useEffect(() => {
@@ -325,13 +347,14 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
       setWebSearch(w == null ? WEB : w === '1');
       setThinking((await db.getSetting('thinking')) === '1');
       refreshConversations();
+      ebruliBak();
       try {
         const s = await getStatus(deviceId.current);
         setQuota(quotaShare(s));
         if (s.maxInputChars) setMaxChars(s.maxInputChars);
       } catch {}
     })();
-  }, [refreshConversations]);
+  }, [refreshConversations, ebruliBak]);
 
   const toggleWeb = () =>
     setWebSearch((v) => {
@@ -488,6 +511,60 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     }
   };
 
+  /** Ebruli ile çizer; görsel yalnız bu cihazda saklanır. Çizim, sohbet modellerine giden geçmişe girmez (içeriği boştur). */
+  const drawEbruli = async (conv: Conversation, prior: Message[], userMsg: Message, b: Bicim) => {
+    const cizim: Message = { id: db.newId(), conversationId: conv.id, role: 'assistant', content: '', model: EBRULI, cizim: { bicim: b, surum: null }, createdAt: Date.now() + 1 };
+    if (conversationRef.current?.id === conv.id) {
+      atBottomRef.current = true;
+      const l = [...prior, userMsg, cizim];
+      messagesRef.current = l;
+      setMessages(l);
+      requestAnimationFrame(() => listRef.current?.scrollToEnd({ animated: true }));
+    }
+    const ac = new AbortController();
+    abortRef.current = ac;
+    setBusyId(cizim.id);
+    setOnizleme(null);
+    setStatus('Hazırlanıyor');
+    const benim = () => abortRef.current === ac;
+    const bitti = uzunYanit();
+    let final: Message = cizim;
+    try {
+      const r = await ciz(
+        userMsg.content,
+        b,
+        deviceId.current,
+        {
+          onDurum: (s) => benim() && setStatus(s),
+          onOnizleme: (u) => benim() && setOnizleme(u),
+          onKalan: (n) => setEbruli((d) => d && { ...d, kalan: n }),
+        },
+        ac.signal,
+      );
+      final = r ? { ...cizim, imageUri: cizimYaz(cizim.id, r.png), cizim: { bicim: b, surum: r.surum } } : { ...cizim, error: 'Çizim durduruldu.' };
+    } catch (e) {
+      if (!(e instanceof ApiError)) console.warn('çizim', String(e));
+      final = { ...cizim, error: e instanceof ApiError ? e.message : 'Çizim kaydedilemedi.' };
+    }
+    if (final.imageUri) Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    if (conversationRef.current?.id === conv.id) {
+      const altta = atBottomRef.current;
+      setMessages((ms) => ms.map((m) => (m.id === cizim.id ? final : m)));
+      if (altta) setTimeout(() => listRef.current?.scrollToEnd({ animated: true }), 120);
+    }
+    await db.saveMessage(final).catch(() => setToast('Çizim cihaza kaydedilemedi; indirmeyi unutmayın.'));
+    bitti(ac.signal.aborted ? null : final.error ? 'hata' : 'yanit');
+    await db.touchConversation(conv.id, conv.model);
+    refreshConversations();
+    if (final.error) ebruliBak();
+    if (benim()) {
+      abortRef.current = null;
+      setBusyId(null);
+      setStatus(null);
+      setOnizleme(null);
+    }
+  };
+
   /** PDF yalnızca Magibu (görsel destekli) modelle kullanılır; işlemci modelleri belgeyi görmez. */
   const activeDoc = getModel(modelId).supportsImage ? doc : null;
 
@@ -528,7 +605,8 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
 
   const send = async (text: string, image?: Attachment, hooks?: AskHooks) => {
     if (abortRef.current) return;
-    const d = activeDoc;
+    const cizilecek = ciziyor && !hooks;
+    const d = cizilecek ? null : activeDoc;
     if (!text && d) text = 'Bu belgeyi özetle.';
     if (!text && image) text = 'Bu görselde ne var? Soruysa çöz.';
     if (!text) return;
@@ -558,6 +636,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
       createdAt: Date.now(),
     };
     await db.saveMessage(userMsg);
+    if (cizilecek) return drawEbruli(conv, prior, userMsg, bicim);
     await generate(conv, prior, userMsg, image?.dataUrl, hooks, d?.id);
   };
 
@@ -568,7 +647,9 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
     const idx = currentMsgs.findIndex((m) => m.id === assistantId);
     const userMsg = currentMsgs[idx - 1];
     if (idx < 1 || userMsg?.role !== 'user') return;
+    const eski = currentMsgs[idx];
     await db.deleteMessage(assistantId);
+    if (eski.model === EBRULI) return drawEbruli(conv, currentMsgs.slice(0, idx - 1), userMsg, eski.cizim?.bicim ?? 'kare');
     // Görseller yeniden gönderilmez; yeniden oluşturma yalnızca metinle yapılır.
     await generate({ ...conv, model: modelId }, currentMsgs.slice(0, idx - 1), userMsg, undefined, undefined, userMsg.docName ? activeDoc?.id : undefined);
   };
@@ -745,9 +826,11 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                     ANDROID && helloAnimStyle,
                   ]}
                 >
-                  {hello}
+                  {ciziyor ? 'Ne çizelim?' : hello}
                 </Animated.Text>
-                {(ANDROID || suggestionsMounted) && !WEB ? (
+                {ciziyor && !WEB && !keyboardOpen ? (
+                  <EbruliOneriler onSec={(s) => composerRef.current?.setText(s)} />
+                ) : (ANDROID || suggestionsMounted) && !WEB ? (
                   <Animated.View
                     pointerEvents={!keyboardOpen ? 'auto' : 'none'}
                     style={[styles.suggestions, ANDROID && { overflow: 'hidden' }, suggestionsStyle]}
@@ -816,6 +899,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                     compareDisabled={!!busyId}
                     compareBusyId={comparing ? busyId : null}
                     question={question?.content}
+                    onizleme={item.id === busyId ? onizleme : null}
                   />
                   );
                 }}
@@ -848,6 +932,7 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                 onPickPdf={() => pickPdf()}
                 onDropFile={pickPdf}
                 onClearDoc={clearDoc}
+                ebruli={ebruli ? { ...ebruli, kip: gorselKipi, bicim, onAc: ebruliAc, onBicim: setBicim } : null}
                 onStop={stop}
                 onError={setToast}
                 onVoice={() => {
@@ -863,7 +948,9 @@ function ChatScreen({ themePref, onTheme }: { themePref: ThemePref; onTheme: (p:
                 <Text style={[styles.disclaimer, { color: t.faint }]}>Yapay zekâ hata yapabilir. Önemli bilgileri doğrulayın.</Text>
               ) : null}
             </View>
-            {WEB && empty ? (
+            {WEB && empty && ciziyor ? (
+              <View style={alcak ? null : { flex: 1.25 }}>{alcak ? null : <EbruliOneriler onSec={(s) => composerRef.current?.setText(s)} />}<WebOneriler onaylandi={consented} alcak={alcak} /></View>
+            ) : WEB && empty ? (
               <WebOneriler onaylandi={consented} alcak={alcak} />
             ) : null}
             {/* Ekran içi katman: + menüsü ve model paneli burada, klavyenin hemen üstünde açılır */}

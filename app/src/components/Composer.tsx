@@ -21,6 +21,8 @@ import { PressableScale, usePresence, useSystemReducedMotion } from './Motion';
 import { useDictation } from '../useDictation';
 import { useYapistir } from '../yapistir';
 import type { DocRef } from '../api';
+import type { Bicim, EbruliDurum } from '../ebruli';
+import { BicimSec, EbruliIsik, EbruliTus, EbruliZemin, KREM, KREM_SOLUK, NOKTA, type Patlama } from './Ebruli';
 
 export type Attachment = { uri: string; dataUrl: string };
 
@@ -44,6 +46,8 @@ type Props = {
   /** Tarayıcıda yapıştırılan ya da bırakılan belge */
   onDropFile: (f: File) => void;
   onClearDoc: () => void;
+  /** Görsel çizme kipi; null ise düğme görünmez */
+  ebruli: (EbruliDurum & { kip: boolean; bicim: Bicim; onAc: () => void; onBicim: (b: Bicim) => void }) | null;
   onStop: () => void;
   onError: (msg: string) => void;
   onVoice: () => void;
@@ -129,7 +133,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   const dictating = dict.state !== 'idle';
 
   const uploading = p.docProgress != null;
-  const doc = p.model.supportsImage ? p.doc : null;
+  const E = p.ebruli;
+  const kip = !!E?.kip; // görsel kipi açık
+  const doc = p.model.supportsImage && !kip ? p.doc : null;
   const lastDocRef = useRef<DocRef | null>(doc);
   if (doc) lastDocRef.current = doc;
   const lastImageRef = useRef<Attachment | null>(image);
@@ -147,8 +153,8 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   }));
   const shownDoc = doc ?? lastDocRef.current;
   const shownImage = image ?? lastImageRef.current;
-  const expanded = Platform.OS === 'web' || (focused || text.length > 0 || !!image || dictating || !!doc || uploading); // web: kutu küçülüp büyürse liste kayar, ilk tıklama boşa gider
-  const canSend = !p.busy && !uploading && (text.trim().length > 0 || !!doc || !!image) && p.model.available;
+  const expanded = Platform.OS === 'web' || (focused || text.length > 0 || !!image || dictating || !!doc || uploading || kip); // web: kutu küçülüp büyürse liste kayar, ilk tıklama boşa gider
+  const canSend = kip ? !p.busy && text.trim().length > 0 && E!.acik && E!.kalan > 0 : !p.busy && !uploading && (text.trim().length > 0 || !!doc || !!image) && p.model.available;
   const tap = () => Haptics.selectionAsync().catch(() => {});
 
   const send = () => {
@@ -161,7 +167,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   };
 
   const birakiliyor = useYapistir({
-    acik: p.model.supportsImage,
+    acik: p.model.supportsImage && !kip,
     gorsel: (a) => {
       setImage(a);
       inputRef.current?.focus();
@@ -303,7 +309,32 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   }, [menu, p.webSearch, p.thinking, p.model.id]);
   useEffect(() => () => showOverlay(null), [showOverlay]);
 
-  const PlusBtn = (
+  // Ebru, düğmenin olduğu yerden yayılır
+  const kutuRef = useRef<ComponentRef<typeof View>>(null);
+  const tusRef = useRef<ComponentRef<typeof View>>(null);
+  const [kutu, setKutu] = useState({ w: 0, h: 0 });
+  const [merkez, setMerkez] = useState<Patlama>({ x: 60, y: 60 });
+  const ebruliBas = () => {
+    setMenu(null);
+    setImage(null);
+    const k = kutuRef.current;
+    const b = tusRef.current;
+    if (!k || !b) return E?.onAc();
+    k.measureInWindow((kx, ky) =>
+      b.measureInWindow((x, y, w, h) => {
+        setMerkez({ x: x - kx + w / 2, y: y - ky + h / 2 });
+        E?.onAc();
+      }),
+    );
+  };
+  const telefon = winW < 480; // araç satırında yer yok: düğme yazı satırının sağında
+  const EbruliBtn = E ? <EbruliTus key="ebruli" ref={tusRef} acik={kip} dar={!expanded} onPress={ebruliBas} /> : null;
+
+  const PlusBtn = kip ? (
+    <PressableScale onPress={ebruliBas} hitSlop={6} activeScale={0.95} style={[styles.round, { borderColor: 'rgba(246,240,228,.35)' }]} accessibilityLabel="Görsel kipinden çık">
+      <Ionicons name="close" size={20} color={KREM} />
+    </PressableScale>
+  ) : (
     <PressableScale
       ref={plusRef}
       onPress={() => openMenu('plus')}
@@ -322,7 +353,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
         <Ionicons name="stop" size={16} color={t.bg} />
       </PressableScale>
     </View>
-  ) : !text.trim() && !image && !doc && !uploading && p.model.available && !dictating ? (
+  ) : !kip && !text.trim() && !image && !doc && !uploading && p.model.available && !dictating ? (
     <View key="voice">
       <PressableScale
         onPress={() => {
@@ -344,10 +375,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
         disabled={!canSend}
         hitSlop={6}
         activeScale={0.94}
-        style={({ pressed }) => [styles.send, { backgroundColor: canSend ? (pressed ? t.accentPressed : t.accent) : t.surface2 }]}
-        accessibilityLabel="Gönder"
+        style={({ pressed }) => [styles.send, { backgroundColor: kip ? (canSend ? NOKTA : 'rgba(246,240,228,.16)') : canSend ? (pressed ? t.accentPressed : t.accent) : t.surface2 }]}
+        accessibilityLabel={kip ? 'Çiz' : 'Gönder'}
       >
-        <Ionicons name="arrow-up" size={20} color={canSend ? t.accentText : t.faint} />
+        <Ionicons name="arrow-up" size={20} color={kip ? (canSend ? '#1A0A04' : KREM_SOLUK) : canSend ? t.accentText : t.faint} />
       </PressableScale>
     </View>
   );
@@ -366,12 +397,18 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
         accessibilityLabel={dictating ? 'Dinlemeyi bitir' : 'Sesle yaz'}
       >
         {dictating ? <ListeningDot color={t.accent} busy={dict.state === 'transcribing'} /> : null}
-        <Ionicons name={dictating ? 'mic' : 'mic-outline'} size={22} color={dictating ? t.accentText : t.muted} />
+        <Ionicons name={dictating ? 'mic' : 'mic-outline'} size={22} color={dictating ? t.accentText : kip ? KREM_SOLUK : t.muted} />
       </Pressable>
     );
 
   const placeholder = birakiliyor
     ? 'Buraya bırakın…'
+    : kip && dict.state === 'idle'
+    ? !E!.acik
+      ? 'Ebruli şu an kapalı'
+      : E!.kalan > 0
+        ? 'Çizilecek şeyi yazın…'
+        : 'Bugünkü hakkınız bitti'
     : !p.model.available
     ? `${p.model.name} şu an kullanılamıyor`
     : dict.state === 'listening'
@@ -400,14 +437,14 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
       onFocus={() => setFocused(true)}
       onBlur={() => setFocused(false)}
       placeholder={placeholder}
-      placeholderTextColor={t.faint}
+      placeholderTextColor={kip ? KREM_SOLUK : t.faint}
       multiline
       {...(WEB ? { rows: 1 } : null)}
-      maxLength={p.maxChars}
-      editable={p.model.available}
-      cursorColor={t.accent}
+      maxLength={kip ? 500 : p.maxChars}
+      editable={kip || p.model.available}
+      cursorColor={kip ? NOKTA : t.accent}
       selectionColor={t.selection}
-      style={[styles.input, { color: t.text }, expanded ? styles.inputExpanded : styles.inputCollapsed, WEB && styles.webGiris]}
+      style={[styles.input, { color: kip ? KREM : t.text }, expanded ? styles.inputExpanded : styles.inputCollapsed, WEB && styles.webGiris]}
     />
   );
 
@@ -416,8 +453,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
   );
 
   return (
-    <>
+    <View>
+      {E ? <EbruliIsik acik={kip} stil={{ left: WEB ? (dar ? 10 : 16) : 12, right: WEB ? (dar ? 10 : 16) : 12, top: 0, bottom: WEB ? 8 : 8, borderRadius: WEB ? 20 : 26 }} /> : null}
       <Animated.View
+        ref={kutuRef}
+        onLayout={(e) => setKutu({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
         layout={layout}
         style={[
           styles.wrap,
@@ -425,8 +465,10 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           expanded ? styles.wrapExpanded : styles.wrapCollapsed,
           WEB && styles.webKutu,
           dar && { marginHorizontal: 10 },
+          kip && { borderColor: 'rgba(0,0,0,.6)' },
         ]}
       >
+        {E ? <EbruliZemin acik={kip} merkez={merkez} genis={kutu.w} yuksek={kutu.h} /> : null}
         {docMounted && (shownDoc || uploading) ? (
           <Animated.View pointerEvents={docVisible ? 'auto' : 'none'} style={[styles.docChip, { borderColor: t.border }, docStyle]}>
             <Ionicons name="document-text-outline" size={18} color={t.muted} />
@@ -462,6 +504,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           <Pressable key="input" style={{ flex: 1 }} onPress={() => inputRef.current?.focus()}>
             {Input}
           </Pressable>
+          {telefon || !expanded ? EbruliBtn : null}
           {!expanded ? (
             <View key="send" style={styles.endBtns}>
               {MicBtn}
@@ -472,7 +515,9 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
         {expanded ? (
           <Animated.View key="tools" entering={WEB ? undefined : FadeIn.duration(150)} style={[styles.toolRow, dar && { gap: 5 }]}>
             {PlusBtn}
-            <Pressable
+            {telefon ? null : EbruliBtn}
+            {kip ? <BicimSec secili={E!.bicim} onSec={(b) => (tap(), E!.onBicim(b))} /> : null}
+            {kip ? null : <Pressable
               ref={modelRef}
               onPress={() => openMenu('model')}
               style={({ pressed }) => [styles.modelChip, dar && { paddingHorizontal: 10 }, { backgroundColor: pressed ? t.hover : t.surface2 }]}
@@ -483,13 +528,13 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
                 {activeTools.length ? <Text style={{ color: t.muted }}> · {activeTools.join(', ')}</Text> : null}
               </Text>
               <Ionicons name="chevron-down" size={14} color={t.muted} />
-            </Pressable>
-            {p.model.supportsWebSearch ? null : (
+            </Pressable>}
+            {kip || p.model.supportsWebSearch ? null : (
               <Text numberOfLines={1} style={[styles.webYok, { color: t.faint }]}>
                 {winW >= 520 ? 'Web araması yok' : 'Web yok'}
               </Text>
             )}
-            {WEB && p.model.supportsWebSearch ? (
+            {WEB && !kip && p.model.supportsWebSearch ? (
               <Pressable
                 onPress={() => pick('web')}
                 style={(s) => [styles.modelChip, dar && { paddingHorizontal: 9 }, { backgroundColor: p.webSearch ? t.accentSoft : (s as { hovered?: boolean }).hovered ? t.hover : 'transparent' }]}
@@ -502,7 +547,11 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
               </Pressable>
             ) : null}
             <View style={{ flex: 1 }} />
-            {text.length > p.maxChars * 0.8 ? (
+            {kip ? (
+              <Text numberOfLines={1} style={{ color: KREM_SOLUK, fontSize: 13, fontFamily: fonts.sansMedium, fontVariant: ['tabular-nums'] }} accessibilityLabel={`Bugün ${E!.kalan} çizim hakkınız kaldı`}>
+                {text.length > 400 ? `${text.length}/500` : `${E!.kalan} hak`}
+              </Text>
+            ) : text.length > p.maxChars * 0.8 ? (
               <Text style={{ color: t.muted, fontSize: 12, fontFamily: fonts.mono, fontVariant: ['tabular-nums'] }}>
                 {text.length}/{p.maxChars}
               </Text>
@@ -512,7 +561,7 @@ export const Composer = forwardRef<ComposerHandle, Props>(function Composer(p, r
           </Animated.View>
         ) : null}
       </Animated.View>
-    </>
+    </View>
   );
 });
 
