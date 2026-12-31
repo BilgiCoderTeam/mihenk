@@ -1,0 +1,44 @@
+{
+  "version": 2,
+  "description": "Mihenk Agentic OS Harness tek doğruluk kaynağı (Rust mihenk-core + Flutter istemci sözleşmesi).",
+  "endpoints": {
+    "health": { "method": "GET", "path": "/health" },
+    "status": { "method": "GET", "path": "/api/status" },
+    "tools": { "method": "GET", "path": "/api/tools" },
+    "runs": { "method": "GET", "path": "/api/runs" },
+    "run_steps": { "method": "GET", "path": "/api/runs/{run_id}/steps" },
+    "mcp_servers": { "method": "GET|POST", "path": "/api/mcp/servers" },
+    "run": { "method": "POST", "path": "/api/run", "stream": "text/event-stream" },
+    "confirm": { "method": "POST", "path": "/api/confirm" }
+  },
+  "sse_events": {
+    "start": { "v": 2, "runId": "string", "remaining": "number", "dailyLimit": "number", "tokensLeft": "number", "tokensTotal": "number" },
+    "queue": { "position": "number" },
+    "plan": { "step": "number", "summary": "string" },
+    "plan_update": { "steps": [{ "title": "string", "status": "pending|in_progress|done|failed" }], "activeLabel": "string?" },
+    "subagent_start": { "agentId": "string", "role": "string", "badge": "string", "detail": "string?" },
+    "subagent_end": { "agentId": "string", "ok": "boolean", "summary": "string", "durationMs": "number" },
+    "search": { "tool": "string" },
+    "sources": { "items": [{ "title": "string", "url": "string?", "domain": "string?", "snippet": "string?" }] },
+    "doc": { "pages": ["number"], "partial": "boolean" },
+    "thinking": { "text": "string" },
+    "tool_call": { "callId": "string", "step": "number", "name": "string", "arguments": "object" },
+    "confirm_required": { "confirmId": "string", "callId": "string", "tool": "string", "reason": "string", "arguments": "object", "timeoutSec": "number" },
+    "tool_result": { "callId": "string", "name": "string", "ok": "boolean", "summary": "string", "durationMs": "number" },
+    "verify": { "callId": "string", "passed": "boolean", "notes": "string" },
+    "artifact": { "kind": "image|pdf|audio|text", "id": "string", "title": "string", "url": "string?", "mime": "string" },
+    "token": { "text": "string" },
+    "done": { "v": 2, "runId": "string", "steps": "number", "tokens": "number", "remaining": "number", "tokensLeft": "number" },
+    "error": { "code": "string", "message": "string" }
+  },
+  "tools": [
+    { "name": "plan_guncelle", "policy": "auto", "upstream": "mihenk-core", "description": "Canlı görev kontrol listesini günceller (pending, in_progress, done, failed)." },
+    { "name": "web_ara", "policy": "auto", "upstream": "search", "description": "Güncel bilgi ve referans görsel arar." },
+    { "name": "belge_oku", "policy": "auto", "upstream": "mihenk-pdf", "description": "Yüklü PDF/Word/Excel belgelerinden ilgili bölümleri BM25 ile çıkarır." },
+    { "name": "belge_uret", "policy": "auto", "upstream": "mihenk-atolye", "description": "Ağsız bwrap sandbox içinde baskıya hazır PDF/HTML belge üretir." },
+    { "name": "gorsel_ciz", "policy": "require_confirm", "upstream": "mihenk-ebruli", "description": "Ebruli ile Türkçe yazılı ve Türk kültürü uyumlu görsel üretir." },
+    { "name": "gorsel_duzenle", "policy": "require_confirm", "upstream": "ebruli-edit", "description": "Ebruli-Edit ile fotoğrafa bakarak çizer veya görseldeki Türkçe yazıyı düzeltir." },
+    { "name": "gorsel_dogrula", "policy": "auto", "upstream": "magibu-vision", "description": "Üretilen görseli Magibu Melez görüşüyle okuyup harf, renk, yerleşim ve içerik doğruluğunu denetler." },
+    { "name": "seslendir", "policy": "auto", "upstream": "mihenk-ses", "description": "Ahenk TTS ile metni Türkçe sese çevirir." }
+  ]
+}

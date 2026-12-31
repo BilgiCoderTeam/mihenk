@@ -20,3 +20,9 @@ venv/
 __pycache__/
 dist-*/
 models/
+
+*.db
+*.db-wal
+*.db-shm
+flutter_app/.dart_tool/
+flutter_app/build/
