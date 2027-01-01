@@ -80,7 +80,11 @@ class SpecialistBadgeRow extends StatelessWidget {
             style: TextStyle(color: t.muted, fontSize: 13, fontWeight: FontWeight.w500),
           ),
           Icon(
-            agent.badge.toLowerCase().contains('ebruli') ? Icons.auto_awesome : Icons.hub_outlined,
+            agent.badge.toLowerCase().contains('ebruli')
+                ? Icons.auto_awesome
+                : agent.badge.toLowerCase() == 'web'
+                    ? Icons.public
+                    : Icons.hub_outlined,
             size: 16,
             color: t.accent,
           ),
@@ -642,8 +646,21 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
         });
       }
     } catch (e) {
-      if (mounted && _answerBuffer.isEmpty) {
-        _answerBuffer = 'Bağlantı hatası: $e';
+      var recovered = false;
+      if (_currentRunId.isNotEmpty) {
+        for (var attempt = 0; attempt < 8; attempt++) {
+          if (!mounted) break;
+          final detail = await widget.client.fetchRunDetail(_currentRunId);
+          if (detail != null && detail.response.isNotEmpty && detail.status != 'running') {
+            _answerBuffer = detail.response;
+            recovered = true;
+            break;
+          }
+          await Future<void>.delayed(const Duration(seconds: 2));
+        }
+      }
+      if (!recovered && mounted && _answerBuffer.isEmpty) {
+        _answerBuffer = 'Bağlantı kesildi: $e';
       }
     } finally {
       _clock?.cancel();

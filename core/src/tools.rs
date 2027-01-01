@@ -132,6 +132,19 @@ impl ToolRegistry {
                 }),
             },
             ToolSpec {
+                name: "web_ara".into(),
+                description: "Güncel bilgi, haber, veri veya internet araştırması gerektiğinde canlı web araması yapar ve özet sonuçlar döndürür (fotoğraf aramak için değil, metin/bilgi aramak için kullanılır).".into(),
+                policy: ToolPolicy::Auto,
+                upstream: "web".into(),
+                parameters: json!({
+                    "type": "object",
+                    "properties": {
+                        "sorgu": { "type": "string", "description": "Arama sorgusu (Türkçe veya İngilizce)" }
+                    },
+                    "required": ["sorgu"]
+                }),
+            },
+            ToolSpec {
                 name: "referans_foto_ara".into(),
                 description: "Gerçek bir yer, anıt, yapı, heykel veya şehir simgesi istendiğinde Türkçe Wikipedia ve Wikimedia Commons'tan gerçek referans fotoğrafı bulup getirir; ardından gorsel_duzenle (Ebruli-Edit) ile bu fotoğrafa bakarak doğru çizim yapılır.".into(),
                 policy: ToolPolicy::Auto,
@@ -753,6 +766,37 @@ impl ToolExecutor for HttpToolExecutor {
                         },
                     }
                 }
+                "web_ara" => {
+                    let sorgu = arguments
+                        .get("sorgu")
+                        .or_else(|| arguments.get("query"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("")
+                        .trim();
+                    if sorgu.is_empty() {
+                        return ToolExecOutput {
+                            ok: false,
+                            summary: "Arama sorgusu boş olamaz.".into(),
+                            raw_output: String::new(),
+                            duration_ms: t0.elapsed().as_millis() as u64,
+                            artifacts: vec![],
+                        };
+                    }
+                    let results = live_web_search(&self.client, sorgu).await;
+                    let ok = !results.is_empty();
+                    let summary = if ok {
+                        format!("Web araması tamamlandı ({} sonuç).", results.len())
+                    } else {
+                        "Web aramasında uygun özet bulunamadı.".into()
+                    };
+                    ToolExecOutput {
+                        ok,
+                        summary,
+                        raw_output: json!({ "sorgu": sorgu, "sonuclar": results }).to_string(),
+                        duration_ms: t0.elapsed().as_millis() as u64,
+                        artifacts: vec![],
+                    }
+                }
                 "belge_oku" => {
                     let doc_id = arguments.get("doc_id").and_then(|v| v.as_str()).unwrap_or("");
                     let sorgu = arguments.get("sorgu").and_then(|v| v.as_str()).unwrap_or("");
@@ -864,4 +908,120 @@ impl ToolExecutor for HttpToolExecutor {
             }
         })
     }
+}
+
+fn strip_html_tags(input: &str) -> String {
+    let mut out = String::with_capacity(input.len());
+    let mut in_tag = false;
+    for ch in input.chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => {
+                in_tag = false;
+                out.push(' ');
+            }
+            _ if !in_tag => out.push(ch),
+            _ => {}
+        }
+    }
+    let decoded = out
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&#x27;", "'")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&nbsp;", " ");
+    decoded.split_whitespace().collect::<Vec<_>>().join(" ")
+}
+
+fn percent_encode(s: &str) -> String {
+    let mut out = String::with_capacity(s.len() * 2);
+    for b in s.as_bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(*b as char);
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+async fn live_web_search(client: &reqwest::Client, query: &str) -> Vec<Value> {
+    let mut items: Vec<Value> = Vec::new();
+    let enc_q = percent_encode(query);
+    let ddg_url = format!("https://html.duckduckgo.com/html/?q={enc_q}&kl=tr-tr");
+    if let Ok(resp) = client
+        .get(&ddg_url)
+        .header(
+            reqwest::header::USER_AGENT,
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
+        )
+        .timeout(std::time::Duration::from_secs(12))
+        .send()
+        .await
+    {
+        if resp.status().is_success() {
+            if let Ok(html) = resp.text().await {
+                let mut rest = html.as_str();
+                while let Some(pos) = rest.find("class=\"result__a\"") {
+                    rest = &rest[pos + 17..];
+                    let Some(gt) = rest.find('>') else { break };
+                    rest = &rest[gt + 1..];
+                    let Some(end_a) = rest.find("</a>") else { break };
+                    let title = strip_html_tags(&rest[..end_a]);
+                    rest = &rest[end_a + 4..];
+
+                    let snippet = if let Some(sp) = rest.find("class=\"result__snippet\"") {
+                        let sub = &rest[sp + 23..];
+                        if let Some(sgt) = sub.find('>') {
+                            let sbody = &sub[sgt + 1..];
+                            let send = sbody
+                                .find("</a>")
+                                .or_else(|| sbody.find("</div>"))
+                                .unwrap_or_else(|| sbody.len().min(360));
+                            strip_html_tags(&sbody[..send])
+                        } else {
+                            String::new()
+                        }
+                    } else {
+                        String::new()
+                    };
+                    if !title.is_empty() {
+                        items.push(json!({ "baslik": title, "ozet": snippet }));
+                    }
+                    if items.len() >= 6 {
+                        break;
+                    }
+                }
+            }
+        }
+    }
+
+    if items.is_empty() {
+        let wiki_url = format!(
+            "https://tr.wikipedia.org/w/api.php?action=query&list=search&srsearch={enc_q}&srlimit=4&format=json"
+        );
+        if let Ok(resp) = client
+            .get(&wiki_url)
+            .timeout(std::time::Duration::from_secs(10))
+            .send()
+            .await
+        {
+            if let Ok(j) = resp.json::<Value>().await {
+                if let Some(arr) = j["query"]["search"].as_array() {
+                    for r in arr {
+                        let title = r["title"].as_str().unwrap_or("").trim();
+                        let snip = strip_html_tags(r["snippet"].as_str().unwrap_or(""));
+                        if !title.is_empty() {
+                            items.push(json!({ "baslik": title, "ozet": snip, "kaynak": "tr.wikipedia.org" }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    items
 }

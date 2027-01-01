@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import '../contract/events.dart';
+import 'sse_stream_bridge.dart';
 
 class ToolSummary {
   final String name;
@@ -146,16 +147,31 @@ class SttResult {
   });
 }
 
+class RunDetail {
+  final String runId;
+  final String status;
+  final String response;
+  final int steps;
+  const RunDetail({
+    required this.runId,
+    required this.status,
+    required this.response,
+    required this.steps,
+  });
+}
+
 class MihenkClient {
   final String baseUrl;
   final String deviceId;
   final http.Client _http;
+  final bool _customHttp;
 
   MihenkClient({
     required this.baseUrl,
     required this.deviceId,
     http.Client? httpClient,
-  }) : _http = httpClient ?? http.Client();
+  })  : _http = httpClient ?? http.Client(),
+        _customHttp = httpClient != null;
 
   Map<String, String> _headers({bool jsonBody = false}) => {
         if (jsonBody) 'Content-Type': 'application/json',
@@ -501,6 +517,28 @@ class MihenkClient {
     return resp.statusCode == 200;
   }
 
+  Future<RunDetail?> fetchRunDetail(String runId) async {
+    if (runId.isEmpty) return null;
+    try {
+      final resp = await _http.get(
+        Uri.parse('$baseUrl/api/runs/${Uri.encodeComponent(runId)}'),
+        headers: _headers(),
+      );
+      if (resp.statusCode != 200) return null;
+      final m = jsonDecode(resp.body) as Map<String, dynamic>;
+      final r = m['run'];
+      if (r is! Map<String, dynamic>) return null;
+      return RunDetail(
+        runId: (r['runId'] ?? r['run_id'] ?? runId).toString(),
+        status: r['status']?.toString() ?? '',
+        response: r['response']?.toString() ?? '',
+        steps: (r['steps'] as num?)?.toInt() ?? 0,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
   Stream<MihenkEvent> streamRun({
     required String text,
     String model = 'magibu-melez',
@@ -508,31 +546,43 @@ class MihenkClient {
     String mode = 'confirm',
     List<String> attachments = const [],
   }) async* {
-    final req = http.Request('POST', Uri.parse('$baseUrl/api/run'));
-    req.headers.addAll({
-      'Content-Type': 'application/json',
-      'Accept': 'text/event-stream',
-      'X-Device-Id': deviceId,
-    });
-    req.body = jsonEncode({
+    final payload = jsonEncode({
       'text': text,
       'model': model,
       'agentic': agentic,
       'mode': mode,
       'attachments': attachments,
     });
+    final hdrs = {
+      'Content-Type': 'application/json',
+      'Accept': 'text/event-stream',
+      'X-Device-Id': deviceId,
+    };
 
-    final streamed = await _http.send(req);
-    if (streamed.statusCode != 200) {
-      final errBody = await streamed.stream.bytesToString();
-      yield ErrorEvent(code: 'http_${streamed.statusCode}', message: errBody);
-      return;
+    final Stream<String> lineStream;
+    if (supportsFetchSseStream && !_customHttp) {
+      lineStream = postFetchSseLines(
+        url: '$baseUrl/api/run',
+        headers: hdrs,
+        body: payload,
+      );
+    } else {
+      final req = http.Request('POST', Uri.parse('$baseUrl/api/run'));
+      req.headers.addAll(hdrs);
+      req.body = payload;
+      final streamed = await _http.send(req);
+      if (streamed.statusCode != 200) {
+        final errBody = await streamed.stream.bytesToString();
+        yield ErrorEvent(code: 'http_${streamed.statusCode}', message: errBody);
+        return;
+      }
+      lineStream = streamed.stream.transform(utf8.decoder).transform(const LineSplitter());
     }
 
     String currentEvent = 'message';
     final dataLines = <String>[];
 
-    await for (final line in streamed.stream.transform(utf8.decoder).transform(const LineSplitter())) {
+    await for (final line in lineStream) {
       if (line.isEmpty) {
         if (dataLines.isNotEmpty) {
           final parsed = parseSseEvent(currentEvent, dataLines.join('\n'));
@@ -542,6 +592,7 @@ class MihenkClient {
         }
         continue;
       }
+      if (line.startsWith(':')) continue; // SSE keep-alive comment
       if (line.startsWith('event:')) {
         currentEvent = line.substring(6).trim();
       } else if (line.startsWith('data:')) {

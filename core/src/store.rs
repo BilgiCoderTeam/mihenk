@@ -220,6 +220,31 @@ impl TaskStore {
         }
     }
 
+    pub fn get_run(&self, run_id: &str) -> Option<RunRecord> {
+        let Ok(c) = self.conn.lock() else { return None };
+        let mut stmt = c
+            .prepare(
+                "SELECT run_id, device_id, model, prompt, status, steps, tokens, response, created_at, updated_at
+                 FROM runs WHERE run_id = ?1 LIMIT 1",
+            )
+            .ok()?;
+        stmt.query_row(params![run_id], |r| {
+            Ok(RunRecord {
+                run_id: r.get(0)?,
+                device_id: r.get(1)?,
+                model: r.get(2)?,
+                prompt: r.get(3)?,
+                status: r.get(4)?,
+                steps: r.get::<_, i64>(5)? as usize,
+                tokens: r.get::<_, i64>(6)? as u32,
+                response: r.get(7)?,
+                created_at: r.get(8)?,
+                updated_at: r.get(9)?,
+            })
+        })
+        .ok()
+    }
+
     pub fn list_steps(&self, run_id: &str) -> Vec<StepRecord> {
         let Ok(c) = self.conn.lock() else { return vec![] };
         let mut stmt = match c.prepare(

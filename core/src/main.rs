@@ -479,6 +479,19 @@ async fn list_runs(State(st): State<Arc<AppState>>, headers: HeaderMap) -> impl 
     Json(json!({ "v": CONTRACT_VERSION, "runs": runs }))
 }
 
+async fn get_run(
+    State(st): State<Arc<AppState>>,
+    Path(run_id): Path<String>,
+) -> impl IntoResponse {
+    match st.harness.store.get_run(&run_id) {
+        Some(run) => (StatusCode::OK, Json(json!({ "v": CONTRACT_VERSION, "ok": true, "run": run }))),
+        None => (
+            StatusCode::NOT_FOUND,
+            Json(json!({ "v": CONTRACT_VERSION, "ok": false, "error": "Kayıt bulunamadı." })),
+        ),
+    }
+}
+
 async fn list_run_steps(
     State(st): State<Arc<AppState>>,
     Path(run_id): Path<String>,
@@ -524,7 +537,7 @@ async fn run_stream(
     State(st): State<Arc<AppState>>,
     headers: HeaderMap,
     Json(req): Json<RunRequest>,
-) -> Result<Sse<impl Stream<Item = Result<Event, Infallible>>>, (StatusCode, Json<serde_json::Value>)> {
+) -> Result<axum::response::Response, (StatusCode, Json<serde_json::Value>)> {
     if req.text.trim().is_empty() || req.text.chars().count() > 4000 {
         return Err((
             StatusCode::BAD_REQUEST,
@@ -569,7 +582,19 @@ async fn run_stream(
     });
 
     let stream = async_stream(rx);
-    Ok(Sse::new(stream).keep_alive(KeepAlive::default()))
+    let sse = Sse::new(stream).keep_alive(
+        KeepAlive::new()
+            .interval(Duration::from_secs(8))
+            .text("ping"),
+    );
+    Ok((
+        [
+            (header::CACHE_CONTROL, "no-cache, no-transform"),
+            (header::HeaderName::from_static("x-accel-buffering"), "no"),
+        ],
+        sse,
+    )
+        .into_response())
 }
 
 fn async_stream(
@@ -641,6 +666,7 @@ async fn main() {
         .route("/api/direct/edit", post(direct_edit))
         .route("/api/tools", get(list_tools))
         .route("/api/runs", get(list_runs))
+        .route("/api/runs/{run_id}", get(get_run))
         .route("/api/runs/{run_id}/steps", get(list_run_steps))
         .route("/api/mcp/servers", get(list_mcp_servers).post(add_mcp_server))
         .route("/api/run", post(run_stream))

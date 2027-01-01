@@ -238,6 +238,7 @@ fn specialist_badge(tool_name: &str, is_mcp: bool) -> (String, String) {
         return ("MCP Uzmanı".into(), server.to_string());
     }
     match tool_name {
+        "web_ara" => ("Web Araştırmacı".into(), "Web".into()),
         "referans_foto_ara" => ("Referans Araştırmacı".into(), "Wikimedia".into()),
         "gorsel_ciz" => ("Görsel Tasarımcı".into(), "Ebruli 2.6".into()),
         "gorsel_duzenle" => ("Görsel Düzenleyici".into(), "Ebruli-Edit".into()),
@@ -343,7 +344,7 @@ impl Harness {
             "SMART UI (ÖZGÜR VE BAĞIMSIZ ARAYÜZ): Kullanıcının isteğini sadece düz metin yerine canlı, görsel, etkileşimli veya yapısal bir mini arayüzle sunmak gerçekten daha faydalı ve anlaşılır olacaksa — bunu kelime eşleşmesiyle değil, cümlenin anlamına ve niyetine bakarak kendin takdir et — yanıtında ```smart-ui kod bloğu içinde sıfırdan, tamamen kendi tasarımınla bağımsız bir HTML+CSS (gerekirse hafif vanilla JS) arayüzü üret. ",
             "Düz metin yeterli olduğunda asla gereksiz arayüz üretme; hiçbir ezber şablon veya kalıp kullanma, her ihtiyaca özgü özgün ve temiz bir tasarım kur. ",
             "Ürettiğin Smart UI kendi içinde tam çalışır olmalı (harici CDN/link yok), responsive ve zarif görünmeli; Mihenk temasına uymak için istersen CSS değişkenlerini kullanabilirsin: var(--bg), var(--surface), var(--surface2), var(--border), var(--text), var(--muted), var(--accent). ",
-            "Gerçek/güncel veri veya belge içeriği gerektiren bir arayüz çizeceksen önce ilgili aracı çağır, asla sahte veri uydurma. ",
+            "Gerçek/güncel veri gerektiğinde `web_ara` aracını kullan (fotoğraf çizimi dışında `referans_foto_ara` çağırma!); belge içeriği gerektiğinde `belge_oku` çağır, asla sahte veri uydurma. ",
             "KRİTİK KURAL — GERÇEK MEKAN/ANIT ARAŞTIRMASI: Kullanıcı gerçek bir yer, anıt, heykel, köprü, kale, cami, müze veya şehir simgesi (ör. Samsun Onur Anıtı, Malabadi Köprüsü, Hasankeyf vb.) çizmeni istediğinde ASLA ezbere `gorsel_ciz` ile uydurma! ",
             "1) Önce `referans_foto_ara` ile gerçek fotoğrafını Wikipedia/Wikimedia'dan bul. ",
             "2) Hemen ardından `gorsel_duzenle` (Ebruli-Edit 1.0.0) çağır: `referans_id: \"referans\"`, `guc: 0.96` ver ve `komut` içinde o yapının/heykelin fiziksel biçimini AÇIKÇA tarif et (ör. Samsun Onur Anıtı için 'bronze equestrian statue of Atatürk on a rearing horse atop a stone pedestal, rainy sunset evening...'). Sadece 'the monument' yazma! ",

@@ -106,9 +106,9 @@ html, body {
   final lower = trimmed.toLowerCase();
   if (lower.contains('<html') || lower.contains('<!doctype')) {
     var doc = trimmed;
-    final headClose = RegExp(r'</head>', caseSensitive: false);
-    if (headClose.hasMatch(doc)) {
-      doc = doc.replaceFirst(headClose, '$themeCss\n</head>');
+    final headOpen = RegExp(r'<head[^>]*>', caseSensitive: false);
+    if (headOpen.hasMatch(doc)) {
+      doc = doc.replaceFirstMapped(headOpen, (m) => '${m.group(0)}\n$themeCss');
     } else {
       doc = '$themeCss\n$doc';
     }
