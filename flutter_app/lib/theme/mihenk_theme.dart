@@ -1,5 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+class MihenkFonts {
+  static const sans = 'Barlow';
+  static const serif = 'Newsreader';
+  static const mono = 'IBM Plex Mono';
+}
+
 /// Orijinal `mihenkai.com.tr` / React Native `app/src/theme.ts` tasarım belirteçleri.
 class MihenkTokens {
   final bool dark;
@@ -109,6 +115,7 @@ ThemeData buildMihenkThemeData(MihenkTokens t) {
   return ThemeData(
     useMaterial3: true,
     brightness: t.dark ? Brightness.dark : Brightness.light,
+    fontFamily: MihenkFonts.sans,
     scaffoldBackgroundColor: t.bg,
     dividerColor: t.border,
     colorScheme: ColorScheme(

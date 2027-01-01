@@ -6,6 +6,7 @@ import '../services/local_store.dart';
 import '../services/mihenk_client.dart';
 import '../theme/mihenk_theme.dart';
 import 'brand_mark.dart';
+import 'ebruli_effects.dart';
 import 'ebruli_studio_view.dart';
 import 'feedback_bar.dart';
 import 'pdf_viewer_sheet.dart';
@@ -66,7 +67,6 @@ class SpecialistBadgeRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = MihenkTokens.of(context);
-    final badgeColor = t.accent;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Wrap(
@@ -81,7 +81,7 @@ class SpecialistBadgeRow extends StatelessWidget {
           Icon(
             agent.badge.toLowerCase().contains('ebruli') ? Icons.auto_awesome : Icons.hub_outlined,
             size: 16,
-            color: badgeColor,
+            color: t.accent,
           ),
           Text(
             agent.role,
@@ -92,11 +92,11 @@ class SpecialistBadgeRow extends StatelessWidget {
             decoration: BoxDecoration(
               color: t.accentSoft,
               borderRadius: BorderRadius.circular(999),
-              border: Border.all(color: badgeColor.withValues(alpha: 0.45)),
+              border: Border.all(color: t.accent.withValues(alpha: 0.45)),
             ),
             child: Text(
               agent.badge,
-              style: TextStyle(color: badgeColor, fontSize: 12, fontWeight: FontWeight.w600),
+              style: TextStyle(color: t.accent, fontSize: 12, fontWeight: FontWeight.w600),
             ),
           ),
           if (agent.durationMs != null)
@@ -268,7 +268,7 @@ class ConfirmGateCard extends StatelessWidget {
             ),
             child: SelectableText(
               prettyArgs,
-              style: TextStyle(color: t.text, fontFamily: 'monospace', fontSize: 12),
+              style: TextStyle(color: t.text, fontFamily: MihenkFonts.mono, fontSize: 12),
             ),
           ),
           const SizedBox(height: 12),
@@ -305,6 +305,7 @@ class _RenderedTurn {
   final String answer;
   final String runId;
   final String? imageDataUrl;
+  final bool isEbruli;
   final List<AgentStepEntry> trace;
   final List<PlanStepItem> planSteps;
   final List<ActiveSubagent> subagents;
@@ -316,6 +317,7 @@ class _RenderedTurn {
     required this.answer,
     this.runId = '',
     this.imageDataUrl,
+    this.isEbruli = false,
     this.trace = const [],
     this.planSteps = const [],
     this.subagents = const [],
@@ -342,7 +344,10 @@ class AgentWorkspacePage extends StatefulWidget {
 
 class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   final _scaffoldKey = GlobalKey<ScaffoldState>();
+  final _composerKey = GlobalKey();
+  final _ebruliBtnKey = GlobalKey();
   final _controller = TextEditingController();
+  final _focusNode = FocusNode();
   final _store = LocalConversationStore();
 
   final List<_RenderedTurn> _turns = [];
@@ -353,6 +358,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   List<RunSummary> _history = const [];
 
   ConfirmRequiredEvent? _pendingConfirm;
+  Offset _ebruliOrigin = const Offset(92, 76);
   String _livePrompt = '';
   String _activeLabel = '';
   String _thinkingBuffer = '';
@@ -362,8 +368,11 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   String _model = 'magibu-melez';
   String _mode = 'confirm'; // confirm | turbo
   String _bicim = 'kare';
+  bool _sidebarOpen = true;
+  bool _webSearch = true;
   bool _ebruliMode = false;
   bool _traceExpanded = false;
+  bool _focused = false;
   bool _busy = false;
   int _elapsedSec = 0;
   Timer? _clock;
@@ -374,18 +383,14 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     ('ersa', 'Ersa'),
   ];
 
-  static const _suggestions = [
-    (Icons.map_outlined, 'Türkiye’nin en uzun 5 nehrini anlat'),
-    (Icons.description_outlined, 'Kısa bir kira sözleşmesi PDF hazırla'),
-    (Icons.mail_outline, 'Bu e-postayı daha resmî bir dille yeniden yaz:'),
-    (Icons.wb_sunny_outlined, 'Bugün İstanbul’da hava nasıl?'),
-  ];
-
   @override
   void initState() {
     super.initState();
     _controller.addListener(() {
       if (mounted) setState(() {});
+    });
+    _focusNode.addListener(() {
+      if (mounted) setState(() => _focused = _focusNode.hasFocus);
     });
     _loadMetadata();
   }
@@ -394,6 +399,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   void dispose() {
     _clock?.cancel();
     _controller.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 
@@ -410,13 +416,22 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     return _models.firstWhere((m) => m.$1 == id, orElse: () => _models.first).$2;
   }
 
+  void _toggleEbruli() {
+    final compBox = _composerKey.currentContext?.findRenderObject() as RenderBox?;
+    final btnBox = _ebruliBtnKey.currentContext?.findRenderObject() as RenderBox?;
+    if (compBox != null && btnBox != null && compBox.hasSize && btnBox.hasSize) {
+      final btnGlobal = btnBox.localToGlobal(Offset(btnBox.size.width / 2, btnBox.size.height / 2));
+      final local = compBox.globalToLocal(btnGlobal);
+      _ebruliOrigin = local;
+    }
+    setState(() => _ebruliMode = !_ebruliMode);
+  }
+
   Future<void> _loadMetadata() async {
     try {
       final runs = await widget.client.fetchRuns();
       await _store.syncFromServer(widget.client);
-      if (mounted) {
-        setState(() => _history = runs);
-      }
+      if (mounted) setState(() => _history = runs);
     } catch (_) {}
   }
 
@@ -613,20 +628,21 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     setState(() {
       _busy = true;
       _livePrompt = prompt;
-      _activeLabel = 'Ebruli çiziyor...';
+      _activeLabel = 'Ebruli çiziyor…';
     });
     _startClock();
     try {
       final res = await widget.client.directEbruli(istek: prompt, bicim: _bicim);
       if (!mounted) return;
       final answer = res.ok
-          ? (res.caption?.isNotEmpty == true ? res.caption! : 'Görsel hazır.')
+          ? (res.caption?.isNotEmpty == true ? res.caption! : '')
           : (res.error ?? 'Görsel üretilemedi.');
       setState(() {
         _turns.add(_RenderedTurn(
           prompt: prompt,
           answer: answer,
           imageDataUrl: res.imageDataUrl,
+          isEbruli: true,
         ));
       });
     } finally {
@@ -705,6 +721,36 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     );
   }
 
+  void _openVoiceSheet() {
+    _openToolSheet(
+      VoiceModePanel(
+        client: widget.client,
+        onSendToAgent: (spoken) {
+          Navigator.of(context).pop();
+          _controller.text = spoken;
+        },
+      ),
+      title: 'Sesli sohbet',
+    );
+  }
+
+  void _openPdfSheet() {
+    _openToolSheet(
+      PdfWorkspaceView(
+        client: widget.client,
+        onAskAboutDocument: (docId, page) {
+          Navigator.of(context).pop();
+          _controller.text = 'Belge $docId (sayfa $page) hakkında özet çıkar.';
+        },
+      ),
+      title: 'Belge / PDF',
+    );
+  }
+
+  void _openEditSheet() {
+    _openToolSheet(EbruliStudioView(client: widget.client), title: 'Ebruli-Edit Stüdyo');
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = MihenkTokens.of(context);
@@ -717,7 +763,20 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
       drawer: wide ? null : Drawer(backgroundColor: t.side, child: _buildSidebar(t, inDrawer: true)),
       body: Row(
         children: [
-          if (wide) SizedBox(width: 256, child: _buildSidebar(t)),
+          if (wide)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 220),
+              curve: Curves.easeOutCubic,
+              width: _sidebarOpen ? 256 : 0,
+              child: ClipRect(
+                child: OverflowBox(
+                  alignment: Alignment.centerLeft,
+                  minWidth: 256,
+                  maxWidth: 256,
+                  child: _buildSidebar(t),
+                ),
+              ),
+            ),
           Expanded(
             child: Column(
               children: [
@@ -729,14 +788,14 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                   SafeArea(
                     top: false,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
                       child: Center(
                         child: ConstrainedBox(
-                          constraints: const BoxConstraints(maxWidth: 760),
+                          constraints: const BoxConstraints(maxWidth: 768),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
                             children: [
-                              _buildComposer(t),
+                              _buildComposer(t, wide),
                               const SizedBox(height: 6),
                               Text(
                                 'Yapay zekâ hata yapabilir. Önemli bilgileri doğrulayın.',
@@ -752,6 +811,25 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildSidebarToggleIcon(MihenkTokens t) {
+    return Container(
+      width: 17,
+      height: 14,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(3.5),
+        border: Border.all(color: t.muted, width: 1.5),
+      ),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: Container(
+          width: 1.5,
+          margin: const EdgeInsets.only(left: 3.6),
+          color: t.muted,
+        ),
       ),
     );
   }
@@ -775,31 +853,38 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                   const SizedBox(width: 10),
                   Text(
                     'Mihenk',
-                    style: TextStyle(color: t.text, fontSize: 16.5, fontWeight: FontWeight.w700),
+                    style: TextStyle(color: t.text, fontSize: 16.5, fontWeight: FontWeight.w600),
                   ),
                 ],
               ),
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: OutlinedButton.icon(
-                onPressed: () {
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () {
                   _newChat();
                   if (inDrawer) Navigator.of(context).pop();
                 },
-                icon: Icon(Icons.edit_outlined, size: 16, color: t.text),
-                label: Text('Yeni sohbet', style: TextStyle(color: t.text, fontSize: 13.5)),
-                style: OutlinedButton.styleFrom(
-                  alignment: Alignment.centerLeft,
-                  side: BorderSide(color: t.border),
-                  backgroundColor: t.surface,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: t.surface,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: t.border),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(Icons.edit_outlined, size: 16, color: t.text),
+                      const SizedBox(width: 8),
+                      Text('Yeni sohbet', style: TextStyle(color: t.text, fontSize: 13.5, fontWeight: FontWeight.w500)),
+                    ],
+                  ),
                 ),
               ),
             ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 6),
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 6),
               child: Text(
                 'SOHBETLER',
                 style: TextStyle(
@@ -813,7 +898,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
             Expanded(
               child: (convs.isEmpty && _history.isEmpty)
                   ? Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                       child: Text(
                         'Henüz sohbet yok.',
                         style: TextStyle(color: t.muted, fontSize: 12.5),
@@ -832,10 +917,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(color: t.text, fontSize: 13),
                             ),
-                            subtitle: Text(
-                              _modelLabel(c.model),
-                              style: TextStyle(color: t.faint, fontSize: 11),
-                            ),
+                            subtitle: Text(_modelLabel(c.model), style: TextStyle(color: t.faint, fontSize: 11)),
                             onTap: () async {
                               if (inDrawer) Navigator.of(context).pop();
                               await _store.loadMessagesFromServer(widget.client, c.id);
@@ -844,10 +926,11 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                               final loaded = <_RenderedTurn>[];
                               for (var i = 0; i < msgs.length; i++) {
                                 if (msgs[i].role == 'user') {
+                                  final userText = msgs[i].content;
                                   final ans = (i + 1 < msgs.length && msgs[i + 1].role == 'assistant')
                                       ? msgs[++i].content
                                       : '';
-                                  loaded.add(_RenderedTurn(prompt: msgs[i].role == 'user' ? msgs[i].content : msgs[i - 1].content, answer: ans));
+                                  loaded.add(_RenderedTurn(prompt: userText, answer: ans));
                                 }
                               }
                               setState(() {
@@ -869,47 +952,32 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: t.text, fontSize: 13),
                               ),
-                              subtitle: Text(
-                                _modelLabel(r.model),
-                                style: TextStyle(color: t.faint, fontSize: 11),
-                              ),
+                              subtitle: Text(_modelLabel(r.model), style: TextStyle(color: t.faint, fontSize: 11)),
                             ),
                       ],
                     ),
             ),
             Divider(height: 1, color: t.border),
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
               child: Column(
                 children: [
                   ListTile(
                     dense: true,
-                    leading: Icon(Icons.picture_as_pdf_outlined, size: 18, color: t.accent),
+                    leading: Icon(Icons.picture_as_pdf_outlined, size: 18, color: t.muted),
                     title: Text('Belge / PDF', style: TextStyle(color: t.text, fontSize: 13)),
                     onTap: () {
                       if (inDrawer) Navigator.of(context).pop();
-                      _openToolSheet(
-                        PdfWorkspaceView(
-                          client: widget.client,
-                          onAskAboutDocument: (docId, page) {
-                            Navigator.of(context).pop();
-                            _controller.text = 'Belge $docId (sayfa $page) hakkında özet çıkar.';
-                          },
-                        ),
-                        title: 'Belge / PDF',
-                      );
+                      _openPdfSheet();
                     },
                   ),
                   ListTile(
                     dense: true,
-                    leading: Icon(Icons.auto_awesome_outlined, size: 18, color: t.accent),
+                    leading: Icon(Icons.auto_awesome_outlined, size: 18, color: t.muted),
                     title: Text('Ebruli-Edit Stüdyo', style: TextStyle(color: t.text, fontSize: 13)),
                     onTap: () {
                       if (inDrawer) Navigator.of(context).pop();
-                      _openToolSheet(
-                        EbruliStudioView(client: widget.client),
-                        title: 'Ebruli & Ebruli-Edit',
-                      );
+                      _openEditSheet();
                     },
                   ),
                   ListTile(
@@ -939,15 +1007,28 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
       bottom: false,
       child: Container(
         height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(
           children: [
-            if (!wide)
-              IconButton(
-                onPressed: () => _scaffoldKey.currentState?.openDrawer(),
-                icon: Icon(Icons.menu, color: t.text),
-                tooltip: 'Sohbetler',
+            InkWell(
+              borderRadius: BorderRadius.circular(9),
+              onTap: () {
+                if (wide) {
+                  setState(() => _sidebarOpen = !_sidebarOpen);
+                } else {
+                  _scaffoldKey.currentState?.openDrawer();
+                }
+              },
+              child: Tooltip(
+                message: wide ? (_sidebarOpen ? 'Kenar çubuğunu gizle' : 'Kenar çubuğunu göster') : 'Sohbetler',
+                child: SizedBox(
+                  width: 34,
+                  height: 34,
+                  child: Center(child: _buildSidebarToggleIcon(t)),
+                ),
               ),
+            ),
+            const SizedBox(width: 8),
             if (!isEmpty)
               Expanded(
                 child: Text(
@@ -974,77 +1055,35 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   Widget _buildEmptyWelcome(MihenkTokens t, bool wide) {
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 740),
+          constraints: const BoxConstraints(maxWidth: 768),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const BrandMark(size: 46),
-              const SizedBox(height: 16),
-              Text(
-                _greeting(),
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  color: t.text,
-                  fontSize: wide ? 34 : 26,
-                  fontWeight: FontWeight.w500,
-                  letterSpacing: -0.6,
-                  height: 1.2,
-                ),
-              ),
-              const SizedBox(height: 26),
-              _buildComposer(t),
-              const SizedBox(height: 18),
               Wrap(
-                spacing: 10,
+                spacing: 14,
                 runSpacing: 10,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 alignment: WrapAlignment.center,
                 children: [
-                  for (final s in _suggestions)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(14),
-                      onTap: () {
-                        if (s.$2.endsWith(':')) {
-                          _controller.text = '${s.$2} ';
-                          _controller.selection = TextSelection.fromPosition(
-                            TextPosition(offset: _controller.text.length),
-                          );
-                        } else {
-                          _submit(s.$2);
-                        }
-                      },
-                      child: Container(
-                        width: wide ? 340 : double.infinity,
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                        decoration: BoxDecoration(
-                          color: t.surface,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: t.border),
-                        ),
-                        child: Row(
-                          children: [
-                            Icon(s.$1, size: 18, color: t.accent),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                s.$2,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: t.text, fontSize: 13.5),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
+                  BrandMark(size: wide ? 38 : 40),
+                  Text(
+                    _greeting(),
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      color: t.text,
+                      fontFamily: MihenkFonts.serif,
+                      fontSize: wide ? 38 : 27,
+                      fontWeight: FontWeight.w400,
+                      letterSpacing: -0.8,
+                      height: 1.24,
                     ),
+                  ),
                 ],
               ),
-              const SizedBox(height: 20),
-              Text(
-                'Yapay zekâ hata yapabilir. Önemli bilgileri doğrulayın.',
-                style: TextStyle(color: t.faint, fontSize: 11.5),
-              ),
+              const SizedBox(height: 26),
+              _buildComposer(t, wide),
             ],
           ),
         ),
@@ -1055,9 +1094,9 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   Widget _buildChatBody(MihenkTokens t) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 780),
+        constraints: const BoxConstraints(maxWidth: 768),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
           children: [
             for (final turn in _turns) ...[
               _buildUserBubble(t, turn.prompt),
@@ -1070,14 +1109,15 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                   padding: const EdgeInsets.only(top: 6),
                   child: RichMessageView(text: turn.answer),
                 ),
-              FeedbackBar(
-                runId: turn.runId,
-                onSubmit: (rating, note) => widget.client.sendFeedback(
+              if (!turn.isEbruli)
+                FeedbackBar(
                   runId: turn.runId,
-                  rating: rating,
-                  note: note,
+                  onSubmit: (rating, note) => widget.client.sendFeedback(
+                    runId: turn.runId,
+                    rating: rating,
+                    note: note,
+                  ),
                 ),
-              ),
               const SizedBox(height: 20),
             ],
             if (_livePrompt.isNotEmpty) ...[
@@ -1110,11 +1150,10 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
         decoration: BoxDecoration(
           color: t.userBubble,
           borderRadius: BorderRadius.circular(18),
-          border: Border.all(color: t.border),
         ),
         child: SelectableText(
           text,
-          style: TextStyle(color: t.userText, fontSize: 14.5, height: 1.45),
+          style: TextStyle(color: t.userText, fontSize: 15, height: 1.45),
         ),
       ),
     );
@@ -1136,9 +1175,8 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
       margin: const EdgeInsets.symmetric(vertical: 8),
       constraints: const BoxConstraints(maxHeight: 420),
       decoration: BoxDecoration(
-        color: t.surface,
+        color: const Color(0xFF000000),
         borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: t.border),
       ),
       clipBehavior: Clip.antiAlias,
       child: img,
@@ -1273,178 +1311,284 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     );
   }
 
-  Widget _buildComposer(MihenkTokens t) {
+  Widget _buildComposer(MihenkTokens t, bool wide) {
+    final screenW = MediaQuery.of(context).size.width;
+    final compact = screenW < 420;
     final hasText = _controller.text.trim().isNotEmpty;
-    return Container(
-      padding: const EdgeInsets.fromLTRB(14, 10, 10, 8),
-      decoration: BoxDecoration(
-        color: t.surface,
-        borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: t.border),
-        boxShadow: [
-          if (!t.dark)
-            const BoxShadow(
-              color: Color(0x0A111214),
-              blurRadius: 18,
-              offset: Offset(0, 6),
-            ),
-        ],
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          TextField(
-            controller: _controller,
-            minLines: 1,
-            maxLines: 5,
-            onSubmitted: (_) => _submit(),
-            style: TextStyle(color: t.text, fontSize: 15),
-            decoration: InputDecoration(
-              border: InputBorder.none,
-              isDense: true,
-              hintText: _ebruliMode ? 'Ne çizelim? Türkçe tarif edin...' : 'Mihenk’e sorun...',
-              hintStyle: TextStyle(color: t.faint, fontSize: 15),
-              contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            ),
+    final radius = wide ? 20.0 : 24.0;
+    final borderColor = _ebruliMode
+        ? const Color(0x99000000)
+        : (_focused ? t.faint : t.border);
+
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        Positioned.fill(
+          child: EbruliHaloGlow(active: _ebruliMode, borderRadius: radius),
+        ),
+        AnimatedContainer(
+          key: _composerKey,
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: _ebruliMode ? const Color(0xFF000000) : t.surface,
+            borderRadius: BorderRadius.circular(radius),
+            border: Border.all(color: borderColor, width: 1),
+            boxShadow: [
+              if (!_ebruliMode && !t.dark)
+                const BoxShadow(
+                  color: Color(0x12111214),
+                  blurRadius: 22,
+                  offset: Offset(0, 6),
+                ),
+            ],
           ),
-          if (_ebruliMode)
-            Padding(
-              padding: const EdgeInsets.only(top: 6, left: 4),
-              child: Row(
-                children: [
-                  for (final b in ['kare', 'yatay', 'dikey'])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: ChoiceChip(
-                        label: Text(b, style: const TextStyle(fontSize: 11.5)),
-                        selected: _bicim == b,
-                        visualDensity: VisualDensity.compact,
-                        onSelected: (_) => setState(() => _bicim = b),
+          clipBehavior: Clip.antiAlias,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: EbruliComposerBackdrop(
+                  active: _ebruliMode,
+                  origin: _ebruliOrigin,
+                ),
+              ),
+              Padding(
+                padding: EdgeInsets.fromLTRB(compact ? 10 : 12, 12, compact ? 10 : 12, 10),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    TextField(
+                      controller: _controller,
+                      focusNode: _focusNode,
+                      minLines: 1,
+                      maxLines: 5,
+                      onSubmitted: (_) => _submit(),
+                      cursorColor: _ebruliMode ? ebruliNokta : t.accent,
+                      style: TextStyle(
+                        color: _ebruliMode ? ebruliKrem : t.text,
+                        fontSize: 16,
+                        height: 1.5,
+                      ),
+                      decoration: InputDecoration(
+                        border: InputBorder.none,
+                        isDense: true,
+                        hintText: _ebruliMode ? 'Çizilecek şeyi yazın…' : 'Bir şey sorun…',
+                        hintStyle: TextStyle(
+                          color: _ebruliMode ? ebruliKremSoluk : t.faint,
+                          fontSize: 16,
+                        ),
+                        contentPadding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
                       ),
                     ),
-                ],
-              ),
-            ),
-          const SizedBox(height: 6),
-          Row(
-            children: [
-              PopupMenuButton<String>(
-                tooltip: 'Ekle',
-                icon: Icon(Icons.add, color: t.text, size: 22),
-                color: t.surface,
-                onSelected: (v) {
-                  if (v == 'pdf') {
-                    _openToolSheet(
-                      PdfWorkspaceView(
-                        client: widget.client,
-                        onAskAboutDocument: (docId, page) {
-                          Navigator.of(context).pop();
-                          _controller.text = 'Belge $docId (sayfa $page) hakkında özet çıkar.';
-                        },
-                      ),
-                      title: 'Belge / PDF',
-                    );
-                  } else if (v == 'edit') {
-                    _openToolSheet(EbruliStudioView(client: widget.client), title: 'Ebruli & Ebruli-Edit');
-                  } else if (v == 'voice') {
-                    _openToolSheet(
-                      VoiceModePanel(
-                        client: widget.client,
-                        onSendToAgent: (spoken) {
-                          Navigator.of(context).pop();
-                          _controller.text = spoken;
-                        },
-                      ),
-                      title: 'Sesli Sohbet',
-                    );
-                  } else if (v == 'mode') {
-                    setState(() => _mode = _mode == 'confirm' ? 'turbo' : 'confirm');
-                  }
-                },
-                itemBuilder: (_) => [
-                  const PopupMenuItem(value: 'pdf', child: Text('Belge / PDF Ekle')),
-                  const PopupMenuItem(value: 'edit', child: Text('Ebruli-Edit Stüdyo')),
-                  const PopupMenuItem(value: 'voice', child: Text('Sesli Sohbet')),
-                  PopupMenuItem(
-                    value: 'mode',
-                    child: Text(_mode == 'confirm' ? 'Kip: Onaylı (Turboya geç)' : 'Kip: Turbo (Onaylıya geç)'),
-                  ),
-                ],
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(999),
-                onTap: () => setState(() => _ebruliMode = !_ebruliMode),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-                  decoration: BoxDecoration(
-                    color: _ebruliMode ? t.accentSoft : Colors.transparent,
-                    borderRadius: BorderRadius.circular(999),
-                    border: Border.all(color: _ebruliMode ? t.accent : t.border),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.auto_awesome, size: 14, color: _ebruliMode ? t.accent : t.muted),
-                      const SizedBox(width: 4),
-                      Text(
-                        'Ebruli',
-                        style: TextStyle(
-                          color: _ebruliMode ? t.accent : t.muted,
-                          fontSize: 12.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              const Spacer(),
-              DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  value: _model,
-                  dropdownColor: t.surface,
-                  style: TextStyle(color: t.muted, fontSize: 12.5, fontWeight: FontWeight.w500),
-                  items: _models
-                      .map((m) => DropdownMenuItem(value: m.$1, child: Text(m.$2)))
-                      .toList(),
-                  onChanged: (v) {
-                    if (v != null) setState(() => _model = v);
-                  },
-                ),
-              ),
-              const SizedBox(width: 6),
-              IconButton(
-                onPressed: _busy
-                    ? null
-                    : hasText
-                        ? _submit
-                        : () => _openToolSheet(
-                              VoiceModePanel(
-                                client: widget.client,
-                                onSendToAgent: (spoken) {
-                                  Navigator.of(context).pop();
-                                  _controller.text = spoken;
-                                },
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        if (_ebruliMode)
+                          InkWell(
+                            borderRadius: BorderRadius.circular(19),
+                            onTap: _toggleEbruli,
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: const Color(0x59F6F0E4), width: 1),
                               ),
-                              title: 'Sesli Sohbet',
+                              alignment: Alignment.center,
+                              child: const Icon(Icons.close, size: 20, color: ebruliKrem),
                             ),
-                style: IconButton.styleFrom(
-                  backgroundColor: t.accent,
-                  foregroundColor: t.accentText,
-                  minimumSize: const Size(38, 38),
+                          )
+                        else
+                          PopupMenuButton<String>(
+                            tooltip: 'Ekle',
+                            color: t.surface,
+                            onSelected: (v) {
+                              if (v == 'pdf') {
+                                _openPdfSheet();
+                              } else if (v == 'edit') {
+                                _openEditSheet();
+                              } else if (v == 'voice') {
+                                _openVoiceSheet();
+                              } else if (v == 'mode') {
+                                setState(() => _mode = _mode == 'confirm' ? 'turbo' : 'confirm');
+                              }
+                            },
+                            itemBuilder: (_) => [
+                              const PopupMenuItem(value: 'pdf', child: Text('Belge / PDF Ekle')),
+                              const PopupMenuItem(value: 'edit', child: Text('Ebruli-Edit Stüdyo')),
+                              const PopupMenuItem(value: 'voice', child: Text('Sesli Sohbet')),
+                              PopupMenuItem(
+                                value: 'mode',
+                                child: Text(_mode == 'confirm' ? 'Kip: Onaylı (Turbo)' : 'Kip: Turbo (Onaylı)'),
+                              ),
+                            ],
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(color: t.border, width: 1),
+                              ),
+                              alignment: Alignment.center,
+                              child: Icon(Icons.add, size: 22, color: t.text),
+                            ),
+                          ),
+                        const SizedBox(width: 8),
+                        Container(
+                          key: _ebruliBtnKey,
+                          child: EbruliButton(
+                            active: _ebruliMode,
+                            compact: compact,
+                            onPressed: _toggleEbruli,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        if (_ebruliMode)
+                          BicimSelector(
+                            selected: _bicim,
+                            onSelected: (b) => setState(() => _bicim = b),
+                          )
+                        else ...[
+                          Flexible(
+                            child: PopupMenuButton<String>(
+                              tooltip: 'Model seç',
+                              color: t.surface,
+                              onSelected: (v) => setState(() => _model = v),
+                              itemBuilder: (_) => [
+                                for (final m in _models)
+                                  PopupMenuItem(
+                                    value: m.$1,
+                                    child: Row(
+                                      children: [
+                                        Expanded(child: Text(m.$2)),
+                                        if (_model == m.$1)
+                                          Icon(Icons.check, size: 16, color: t.accent),
+                                      ],
+                                    ),
+                                  ),
+                              ],
+                              child: Container(
+                                height: 36,
+                                padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12),
+                                decoration: BoxDecoration(
+                                  color: t.surface2,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        _modelLabel(_model),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          color: t.text,
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(Icons.keyboard_arrow_down, size: 16, color: t.muted),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                          if (!compact) ...[
+                            const SizedBox(width: 4),
+                            InkWell(
+                              borderRadius: BorderRadius.circular(999),
+                              onTap: () => setState(() => _webSearch = !_webSearch),
+                              child: Container(
+                                height: 36,
+                                padding: const EdgeInsets.symmetric(horizontal: 10),
+                                decoration: BoxDecoration(
+                                  color: _webSearch ? t.accentSoft : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(999),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.language,
+                                      size: 16,
+                                      color: _webSearch ? t.accent : t.muted,
+                                    ),
+                                    if (screenW >= 540) ...[
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        'Web',
+                                        style: TextStyle(
+                                          color: _webSearch ? t.accent : t.muted,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                        const Spacer(),
+                        if (!_busy)
+                          IconButton(
+                            onPressed: _openVoiceSheet,
+                            tooltip: 'Sesle yaz',
+                            visualDensity: VisualDensity.compact,
+                            icon: Icon(
+                              Icons.mic_none,
+                              size: 21,
+                              color: _ebruliMode ? ebruliKremSoluk : t.muted,
+                            ),
+                          ),
+                        const SizedBox(width: 2),
+                        Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(19),
+                            onTap: _busy
+                                ? null
+                                : (!_ebruliMode && !hasText)
+                                    ? _openVoiceSheet
+                                    : _submit,
+                            child: Container(
+                              width: 38,
+                              height: 38,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _busy
+                                    ? t.text
+                                    : _ebruliMode
+                                        ? (hasText ? ebruliNokta : const Color(0x29F6F0E4))
+                                        : t.accent,
+                              ),
+                              alignment: Alignment.center,
+                              child: _busy
+                                  ? Icon(Icons.stop, size: 16, color: t.bg)
+                                  : (!_ebruliMode && !hasText)
+                                      ? VoiceWaveformIcon(color: t.accentText)
+                                      : Icon(
+                                          Icons.arrow_upward,
+                                          size: 20,
+                                          color: _ebruliMode
+                                              ? (hasText ? const Color(0xFF1A0A04) : ebruliKremSoluk)
+                                              : t.accentText,
+                                        ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
-                icon: _busy
-                    ? SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: t.accentText),
-                      )
-                    : Icon(hasText ? Icons.arrow_upward : Icons.mic_none, size: 19),
               ),
             ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

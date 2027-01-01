@@ -8,6 +8,7 @@ import 'package:mihenk_app/services/local_store.dart';
 import 'package:mihenk_app/services/mihenk_client.dart';
 import 'package:mihenk_app/theme/mihenk_theme.dart';
 import 'package:mihenk_app/ui/brand_mark.dart';
+import 'package:mihenk_app/ui/ebruli_effects.dart';
 import 'package:mihenk_app/ui/chart_card.dart';
 import 'package:mihenk_app/ui/ebruli_studio_view.dart';
 import 'package:mihenk_app/ui/feedback_bar.dart';
@@ -195,17 +196,25 @@ $$E = \frac{a}{b} + \sqrt{x^2 + 1}$$
     expect(find.text('Türkçe Ses Stüdyosu (STT + Ahenk TTS)'), findsOneWidget);
   });
 
-  testWidgets('MihenkApp uses original light stone theme (#F4F3F0) and red BrandMark (#E30613)', (tester) async {
+  testWidgets('MihenkApp uses original light stone theme, no suggestions, and Ebruli mode transforms composer', (tester) async {
     final mock = MockClient((req) async => http.Response('{"runs":[],"conversations":[]}', 200));
     final client = MihenkClient(baseUrl: 'http://127.0.0.1:8099', deviceId: '11111111-1111-4111-8111-111111111111', httpClient: mock);
 
     await tester.pumpWidget(MihenkApp(client: client));
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 200));
 
     expect(MihenkTokens.light.bg, const Color(0xFFF4F3F0));
     expect(MihenkTokens.light.accent, const Color(0xFFE30613));
     expect(find.byType(BrandMark), findsAtLeastNWidgets(1));
-    expect(find.text('Türkiye’nin en uzun 5 nehrini anlat'), findsOneWidget);
-    expect(find.text('Kısa bir kira sözleşmesi PDF hazırla'), findsOneWidget);
+    expect(find.byType(EbruliButton), findsOneWidget);
+    // Önerilen cümleler kaldırıldı
+    expect(find.text('Türkiye’nin en uzun 5 nehrini anlat'), findsNothing);
+    expect(find.text('Kısa bir kira sözleşmesi PDF hazırla'), findsNothing);
+
+    // Ebruli tuşuna basınca özel tasarım açılır
+    await tester.tap(find.byType(EbruliButton));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Ne çizelim?'), findsOneWidget);
+    expect(find.byType(BicimSelector), findsOneWidget);
   });
 }
