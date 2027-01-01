@@ -545,6 +545,7 @@ class MihenkClient {
     bool agentic = true,
     String mode = 'confirm',
     List<String> attachments = const [],
+    List<Map<String, String>> history = const [],
   }) async* {
     final payload = jsonEncode({
       'text': text,
@@ -552,6 +553,7 @@ class MihenkClient {
       'agentic': agentic,
       'mode': mode,
       'attachments': attachments,
+      'history': history,
     });
     final hdrs = {
       'Content-Type': 'application/json',

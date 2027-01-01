@@ -343,7 +343,7 @@ impl Harness {
             "Çok adımlı veya görsel görev aldığında ilk olarak `plan_guncelle` aracını çağırarak 3-4 kısa adımlık canlı kontrol listesini oluştur (ilk adım `in_progress`, diğerleri `pending`) ve her aşamada güncelle. ",
             "SMART UI (ÖZGÜR VE BAĞIMSIZ ARAYÜZ): Kullanıcının isteğini sadece düz metin yerine canlı, görsel, etkileşimli veya yapısal bir mini arayüzle sunmak gerçekten daha faydalı ve anlaşılır olacaksa — bunu kelime eşleşmesiyle değil, cümlenin anlamına ve niyetine bakarak kendin takdir et — yanıtında ```smart-ui kod bloğu içinde sıfırdan, tamamen kendi tasarımınla bağımsız bir HTML+CSS (gerekirse hafif vanilla JS) arayüzü üret. ",
             "Düz metin yeterli olduğunda asla gereksiz arayüz üretme; hiçbir ezber şablon veya kalıp kullanma, her ihtiyaca özgü özgün ve temiz bir tasarım kur. ",
-            "Ürettiğin Smart UI kendi içinde tam çalışır olmalı (harici CDN/link yok), responsive ve zarif görünmeli; Mihenk temasına uymak için istersen CSS değişkenlerini kullanabilirsin: var(--bg), var(--surface), var(--surface2), var(--border), var(--text), var(--muted), var(--accent). ",
+            "Ürettiğin Smart UI kendi içinde tam çalışır olmalı (harici CDN/link yok), mobil-öncelikli ve taşmasız (width: 100%, max-width: 100%, flex-wrap: wrap veya auto-fit grid; asla sabit genişlikle kenardan taşma yapma) olmalı; Mihenk temasına uymak için istersen CSS değişkenlerini kullanabilirsin: var(--bg), var(--surface), var(--surface2), var(--border), var(--text), var(--muted), var(--accent). ",
             "Gerçek/güncel veri gerektiğinde `web_ara` aracını en fazla 2 kez kullan (fotoğraf çizimi dışında `referans_foto_ara` çağırma!); belge içeriği gerektiğinde `belge_oku` çağır. Aradığın canlı veri web sonuçlarında tam çıkmazsa sonsuz aramaya girme, bunu kısaca belirtip kullanıcının istediği arayüzü veya yanıtı yine de temiz ve kullanışlı şekilde tamamla. ",
             "KRİTİK KURAL — GERÇEK MEKAN/ANIT ARAŞTIRMASI: Kullanıcı gerçek bir yer, anıt, heykel, köprü, kale, cami, müze veya şehir simgesi (ör. Samsun Onur Anıtı, Malabadi Köprüsü, Hasankeyf vb.) çizmeni istediğinde ASLA ezbere `gorsel_ciz` ile uydurma! ",
             "1) Önce `referans_foto_ara` ile gerçek fotoğrafını Wikipedia/Wikimedia'dan bul. ",
@@ -358,10 +358,16 @@ impl Harness {
             "role": "system",
             "content": system_prompt
         })];
-        for h in req.history.iter().rev().take(6).rev() {
+        let recent_history: Vec<_> = req.history.iter().rev().take(6).rev().collect();
+        let last_idx = recent_history.len().saturating_sub(1);
+        for (idx, h) in recent_history.into_iter().enumerate() {
             messages.push(json!({ "role": "user", "content": h.prompt }));
-            let compact_resp = compact_smart_ui_for_history(&h.response);
-            messages.push(json!({ "role": "assistant", "content": compact_resp }));
+            let resp_for_ctx = if idx == last_idx && h.response.len() <= 8000 {
+                h.response.clone()
+            } else {
+                compact_smart_ui_for_history(&h.response)
+            };
+            messages.push(json!({ "role": "assistant", "content": resp_for_ctx }));
         }
         let mut attached_docs: Vec<String> = Vec::new();
         if let Some(d) = &req.doc_id {

@@ -558,6 +558,11 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     _startClock();
     _scrollToBottom();
 
+    final historyPayload = _turns
+        .where((t) => !t.isEbruli && t.answer.isNotEmpty)
+        .map((t) => {'prompt': t.prompt, 'response': t.answer})
+        .toList();
+
     try {
       await for (final ev in widget.client.streamRun(
         text: text,
@@ -565,6 +570,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
         agentic: true,
         mode: _mode,
         attachments: attachmentIds,
+        history: historyPayload,
       )) {
         if (!mounted) break;
         setState(() {

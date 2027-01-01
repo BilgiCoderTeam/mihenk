@@ -39,15 +39,20 @@ String buildSmartUiDocument({
 html, body {
   margin: 0;
   padding: 0;
+  width: 100%;
+  max-width: 100%;
   background: var(--surface);
   color: var(--text);
   font-family: var(--font-sans);
   line-height: 1.5;
   -webkit-font-smoothing: antialiased;
-  overflow-x: auto;
+  overflow-x: hidden;
+}
+img, svg, canvas, video, table {
+  max-width: 100%;
 }
 #mihenk-smart-root {
-  padding: 16px;
+  padding: 14px;
   width: 100%;
 }
 .mihenk-err {
@@ -66,16 +71,34 @@ html, body {
 <script>
 (function() {
   var fid = "$frameId";
-  function postHeight() {
+  var fitting = false;
+  function fitAndReport() {
+    if (fitting) return;
+    fitting = true;
     try {
-      var h = Math.max(
-        document.body ? document.body.scrollHeight : 0,
-        document.documentElement ? document.documentElement.scrollHeight : 0
-      );
+      var body = document.body;
+      var docEl = document.documentElement;
+      if (!body || !docEl) return;
+      // Önce ölçeği sıfırla ve gerçek içerik genişliğini ölç
+      body.style.transform = "";
+      body.style.transformOrigin = "";
+      body.style.width = "";
+      var vw = docEl.clientWidth || window.innerWidth || 0;
+      var sw = Math.max(body.scrollWidth, docEl.scrollWidth);
+      var scale = 1;
+      if (vw > 40 && sw > vw + 2) {
+        scale = Math.max(0.45, vw / sw);
+        body.style.width = sw + "px";
+        body.style.transformOrigin = "top left";
+        body.style.transform = "scale(" + scale + ")";
+      }
+      var rawH = Math.max(body.scrollHeight, body.offsetHeight, docEl.scrollHeight);
+      var h = Math.ceil(rawH * scale);
       if (h > 0) {
         window.parent.postMessage({ type: "mihenk-smart-ui-height", id: fid, height: h }, "*");
       }
     } catch (_) {}
+    setTimeout(function() { fitting = false; }, 50);
   }
   window.addEventListener("error", function(ev) {
     try {
@@ -83,22 +106,23 @@ html, body {
       box.className = "mihenk-err";
       box.textContent = "Arayüz betik uyarısı: " + (ev.message || "bilinmeyen hata");
       (document.getElementById("mihenk-smart-root") || document.body).appendChild(box);
-      postHeight();
+      fitAndReport();
     } catch (_) {}
   });
   if (typeof ResizeObserver !== "undefined") {
-    var ro = new ResizeObserver(function() { postHeight(); });
+    var ro = new ResizeObserver(function() { fitAndReport(); });
     window.addEventListener("DOMContentLoaded", function() {
       if (document.body) ro.observe(document.body);
-      postHeight();
+      fitAndReport();
     });
   }
+  window.addEventListener("resize", fitAndReport);
   window.addEventListener("load", function() {
-    postHeight();
-    setTimeout(postHeight, 120);
-    setTimeout(postHeight, 450);
+    fitAndReport();
+    setTimeout(fitAndReport, 120);
+    setTimeout(fitAndReport, 450);
   });
-  setTimeout(postHeight, 60);
+  setTimeout(fitAndReport, 60);
 })();
 </script>''';
 
