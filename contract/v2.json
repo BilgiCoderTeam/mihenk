@@ -9,7 +9,15 @@
     "run_steps": { "method": "GET", "path": "/api/runs/{run_id}/steps" },
     "mcp_servers": { "method": "GET|POST", "path": "/api/mcp/servers" },
     "run": { "method": "POST", "path": "/api/run", "stream": "text/event-stream" },
-    "confirm": { "method": "POST", "path": "/api/confirm" }
+    "confirm": { "method": "POST", "path": "/api/confirm" },
+    "pdf_upload": { "method": "POST", "path": "/api/pdf/upload" },
+    "pdf_render": { "method": "POST", "path": "/api/pdf/render" },
+    "pdf_chat": { "method": "POST", "path": "/api/pdf/chat" },
+    "ses_tts": { "method": "POST", "path": "/api/ses/tts" },
+    "ses_stt": { "method": "POST", "path": "/api/ses/stt64" },
+    "feedback": { "method": "GET|POST", "path": "/api/feedback" },
+    "conversations": { "method": "GET|POST", "path": "/api/conversations" },
+    "conversation_messages": { "method": "GET|POST", "path": "/api/conversations/{id}/messages" }
   },
   "sse_events": {
     "start": { "v": 2, "runId": "string", "remaining": "number", "dailyLimit": "number", "tokensLeft": "number", "tokensTotal": "number" },

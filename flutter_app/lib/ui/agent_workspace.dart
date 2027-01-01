@@ -2,7 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import '../contract/events.dart';
+import '../services/local_store.dart';
 import '../services/mihenk_client.dart';
+import 'ebruli_studio_view.dart';
+import 'feedback_bar.dart';
+import 'pdf_viewer_sheet.dart';
+import 'rich_message_view.dart';
+import 'voice_panel.dart';
 
 class MihenkPalette {
   static const canvas = Color(0xFF111215);
@@ -342,7 +348,11 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   final List<PlanStepItem> _planSteps = [];
   final List<ActiveSubagent> _subagents = [];
   final List<ArtifactEvent> _artifacts = [];
+  final LocalConversationStore _store = LocalConversationStore();
   List<RunSummary> _history = const [];
+  String _tab = 'agent'; // agent | studio | pdf | voice
+  String _currentRunId = '';
+  String _currentConvId = '';
 
   ConfirmRequiredEvent? _pendingConfirm;
   String _lastPrompt = '';
@@ -380,6 +390,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     try {
       final tools = await widget.client.fetchTools();
       final runs = await widget.client.fetchRuns();
+      await _store.syncFromServer(widget.client);
       if (mounted) {
         setState(() {
           _toolCount = tools.length;
@@ -410,8 +421,27 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     final text = _controller.text.trim();
     if (text.isEmpty || _busy) return;
     _controller.clear();
+    if (_currentConvId.isEmpty) {
+      _currentConvId = 'conv-${DateTime.now().millisecondsSinceEpoch}';
+      final title = text.length > 48 ? '${text.substring(0, 48)}...' : text;
+      _store.upsertConversation(ConversationSummary(
+        id: _currentConvId,
+        title: title,
+        model: _model,
+        updatedAt: DateTime.now().millisecondsSinceEpoch,
+      ));
+      unawaited(widget.client.saveConversation(id: _currentConvId, title: title, model: _model));
+    }
+    _store.appendMessage(ChatMessageItem(
+      conversationId: _currentConvId,
+      role: 'user',
+      content: text,
+      createdAt: DateTime.now().millisecondsSinceEpoch,
+    ));
+    unawaited(widget.client.appendMessage(convId: _currentConvId, role: 'user', content: text));
     setState(() {
       _busy = true;
+      _currentRunId = '';
       _lastPrompt = text;
       _activeLabel = 'Görev planlanıyor...';
       _planSteps.clear();
@@ -505,12 +535,29 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
             case DoneEvent():
               _activeLabel = 'Tamamlandı (${ev.steps} adım)';
             case StartEvent():
+              _currentRunId = ev.runId;
               break;
           }
         });
       }
     } finally {
       _clock?.cancel();
+      if (_answerBuffer.isNotEmpty && _currentConvId.isNotEmpty) {
+        final answer = _answerBuffer;
+        _store.appendMessage(ChatMessageItem(
+          conversationId: _currentConvId,
+          role: 'assistant',
+          content: answer,
+          meta: {'runId': _currentRunId},
+          createdAt: DateTime.now().millisecondsSinceEpoch,
+        ));
+        unawaited(widget.client.appendMessage(
+          convId: _currentConvId,
+          role: 'assistant',
+          content: answer,
+          meta: {'runId': _currentRunId},
+        ));
+      }
       if (mounted) setState(() => _busy = false);
       _loadMetadata();
     }
@@ -526,6 +573,9 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   void _resetSession() {
     if (_busy) return;
     setState(() {
+      _tab = 'agent';
+      _currentConvId = '';
+      _currentRunId = '';
       _lastPrompt = '';
       _activeLabel = '';
       _planSteps.clear();
@@ -551,38 +601,61 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
               children: [
                 _buildTopBar(),
                 Expanded(
-                  child: Center(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 820),
-                      child: ListView(
-                        padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
-                        children: [
-                          if (_lastPrompt.isEmpty) _buildEmptyWelcome(),
-                          if (_lastPrompt.isNotEmpty) _buildUserBubble(_lastPrompt),
-                          for (final ag in _subagents) SpecialistBadgeRow(agent: ag),
-                          if (_planSteps.isNotEmpty) LivePlanChecklistCard(steps: _planSteps),
-                          if (_activeLabel.isNotEmpty || _trace.isNotEmpty) _buildLiveActivityFooter(),
-                          if (_pendingConfirm != null)
-                            ConfirmGateCard(request: _pendingConfirm!, onDecision: _handleConfirm),
-                          if (_artifacts.isNotEmpty) _buildArtifactsStrip(),
-                          if (_answerBuffer.isNotEmpty)
-                            Padding(
-                              padding: const EdgeInsets.only(top: 16),
-                              child: SelectableText(
-                                _answerBuffer,
-                                style: const TextStyle(
-                                  color: MihenkPalette.textPrimary,
-                                  fontSize: 15,
-                                  height: 1.55,
-                                ),
-                              ),
-                            ),
-                        ],
+                  child: switch (_tab) {
+                    'studio' => EbruliStudioView(client: widget.client),
+                    'pdf' => PdfWorkspaceView(
+                        client: widget.client,
+                        onAskAboutDocument: (docId, page) {
+                          setState(() {
+                            _tab = 'agent';
+                            _controller.text = 'Belge $docId (sayfa $page) hakkında özet çıkar.';
+                          });
+                        },
                       ),
-                    ),
-                  ),
+                    'voice' => VoiceModePanel(
+                        client: widget.client,
+                        onSendToAgent: (spoken) {
+                          setState(() {
+                            _tab = 'agent';
+                            _controller.text = spoken;
+                          });
+                        },
+                      ),
+                    _ => Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 820),
+                          child: ListView(
+                            padding: const EdgeInsets.fromLTRB(20, 18, 20, 16),
+                            children: [
+                              if (_lastPrompt.isEmpty) _buildEmptyWelcome(),
+                              if (_lastPrompt.isNotEmpty) _buildUserBubble(_lastPrompt),
+                              for (final ag in _subagents) SpecialistBadgeRow(agent: ag),
+                              if (_planSteps.isNotEmpty) LivePlanChecklistCard(steps: _planSteps),
+                              if (_activeLabel.isNotEmpty || _trace.isNotEmpty) _buildLiveActivityFooter(),
+                              if (_pendingConfirm != null)
+                                ConfirmGateCard(request: _pendingConfirm!, onDecision: _handleConfirm),
+                              if (_artifacts.isNotEmpty) _buildArtifactsStrip(),
+                              if (_answerBuffer.isNotEmpty)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 16),
+                                  child: RichMessageView(text: _answerBuffer),
+                                ),
+                              if (!_busy && _answerBuffer.isNotEmpty)
+                                FeedbackBar(
+                                  runId: _currentRunId,
+                                  onSubmit: (rating, note) => widget.client.sendFeedback(
+                                    runId: _currentRunId,
+                                    rating: rating,
+                                    note: note,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                  },
                 ),
-                _buildComposer(),
+                if (_tab == 'agent') _buildComposer(),
               ],
             ),
           ),
@@ -694,10 +767,22 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
               style: TextStyle(color: MihenkPalette.textMuted, fontSize: 11.5),
             ),
           ),
+          const SizedBox(width: 16),
+          SegmentedButton<String>(
+            showSelectedIcon: false,
+            segments: const [
+              ButtonSegment(value: 'agent', label: Text('Agentic OS', style: TextStyle(fontSize: 12))),
+              ButtonSegment(value: 'studio', label: Text('Ebruli Stüdyo', style: TextStyle(fontSize: 12))),
+              ButtonSegment(value: 'pdf', label: Text('Belge / PDF', style: TextStyle(fontSize: 12))),
+              ButtonSegment(value: 'voice', label: Text('Ses', style: TextStyle(fontSize: 12))),
+            ],
+            selected: {_tab},
+            onSelectionChanged: (sel) => setState(() => _tab = sel.first),
+          ),
           const Spacer(),
           if (_toolCount > 0)
             Text(
-              '$_toolCount aktif araç · Ebruli + Melez',
+              '$_toolCount aktif araç',
               style: const TextStyle(color: MihenkPalette.textMuted, fontSize: 12),
             ),
         ],

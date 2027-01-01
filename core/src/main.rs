@@ -6,8 +6,9 @@ mod store;
 mod tools;
 
 use axum::{
+    body::Bytes,
     extract::{DefaultBodyLimit, Path, State},
-    http::{HeaderMap, StatusCode},
+    http::{header, HeaderMap, HeaderValue, StatusCode},
     response::{
         sse::{Event, KeepAlive, Sse},
         IntoResponse,
@@ -189,8 +190,25 @@ async fn direct_edit(
     }
 }
 
+async fn probe_ok(http: &reqwest::Client, url: String) -> bool {
+    http.get(url)
+        .timeout(Duration::from_secs(2))
+        .send()
+        .await
+        .map(|r| r.status().is_success())
+        .unwrap_or(false)
+}
+
 async fn status(State(st): State<Arc<AppState>>) -> impl IntoResponse {
     let available = st.queue_sem.available_permits();
+    let pdf_health = format!("{}/healthz", st.upstreams.pdf_url.trim_end_matches('/'));
+    let ses_health = format!("{}/health", st.upstreams.ses_url.trim_end_matches('/'));
+    let atolye_health = format!("{}/health", st.upstreams.atolye_url.trim_end_matches('/'));
+    let (pdf_ok, ses_ok, atolye_ok) = tokio::join!(
+        probe_ok(&st.http, pdf_health),
+        probe_ok(&st.http, ses_health),
+        probe_ok(&st.http, atolye_health),
+    );
     Json(json!({
         "v": CONTRACT_VERSION,
         "remaining": 150,
@@ -198,8 +216,249 @@ async fn status(State(st): State<Arc<AppState>>) -> impl IntoResponse {
         "tokensLeft": 10000,
         "tokensTotal": 10000,
         "maxInputChars": 4000,
-        "queued": 12usize.saturating_sub(available)
+        "queued": 12usize.saturating_sub(available),
+        "upstreams": {
+            "pdf": pdf_ok,
+            "ses": ses_ok,
+            "atolye": atolye_ok
+        }
     }))
+}
+
+fn device_id_from(headers: &HeaderMap) -> String {
+    headers
+        .get("x-device-id")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .trim()
+        .to_string()
+}
+
+async fn forward_response(res: Result<reqwest::Response, reqwest::Error>, label: &str) -> axum::response::Response {
+    match res {
+        Ok(r) => {
+            let status = StatusCode::from_u16(r.status().as_u16()).unwrap_or(StatusCode::BAD_GATEWAY);
+            let ct = r
+                .headers()
+                .get(reqwest::header::CONTENT_TYPE)
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or("application/json")
+                .to_string();
+            let bytes = r.bytes().await.unwrap_or_default();
+            let mut resp = (status, bytes).into_response();
+            if let Ok(hv) = HeaderValue::from_str(&ct) {
+                resp.headers_mut().insert(header::CONTENT_TYPE, hv);
+            }
+            resp
+        }
+        Err(e) => (
+            StatusCode::BAD_GATEWAY,
+            Json(json!({ "ok": false, "error": format!("{label} bağlantı hatası: {e}") })),
+        )
+            .into_response(),
+    }
+}
+
+async fn pdf_upload(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    body: Bytes,
+) -> axum::response::Response {
+    let url = format!("{}/v1/docs", st.upstreams.pdf_url.trim_end_matches('/'));
+    let mut req = st.http.post(&url).timeout(Duration::from_secs(60)).body(body);
+    if let Some(ct) = headers.get(header::CONTENT_TYPE).and_then(|v| v.to_str().ok()) {
+        req = req.header(reqwest::header::CONTENT_TYPE, ct);
+    }
+    if let Some(name) = headers.get("x-file-name").and_then(|v| v.to_str().ok()) {
+        req = req.header("x-file-name", name);
+    }
+    forward_response(req.send().await, "mihenk-pdf").await
+}
+
+async fn pdf_render(
+    State(st): State<Arc<AppState>>,
+    Json(payload): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let url = format!("{}/v1/render", st.upstreams.pdf_url.trim_end_matches('/'));
+    let res = st
+        .http
+        .post(&url)
+        .timeout(Duration::from_secs(45))
+        .json(&payload)
+        .send()
+        .await;
+    forward_response(res, "mihenk-pdf").await
+}
+
+async fn pdf_chat(
+    State(st): State<Arc<AppState>>,
+    Json(payload): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let url = format!("{}/v1/chat/completions", st.upstreams.pdf_url.trim_end_matches('/'));
+    let res = st
+        .http
+        .post(&url)
+        .timeout(Duration::from_secs(120))
+        .json(&payload)
+        .send()
+        .await;
+    forward_response(res, "mihenk-pdf").await
+}
+
+async fn ses_tts(
+    State(st): State<Arc<AppState>>,
+    Json(payload): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let url = format!("{}/tts", st.upstreams.ses_url.trim_end_matches('/'));
+    let res = st
+        .http
+        .post(&url)
+        .timeout(Duration::from_secs(60))
+        .json(&payload)
+        .send()
+        .await;
+    forward_response(res, "mihenk-ses").await
+}
+
+async fn ses_tts_clip(
+    State(st): State<Arc<AppState>>,
+    Path(cid): Path<String>,
+) -> axum::response::Response {
+    let safe = cid.trim_end_matches(".wav");
+    if safe.is_empty() || !safe.chars().all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_') {
+        return (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": "Geçersiz ses kimliği." }))).into_response();
+    }
+    let url = format!("{}/tts/{safe}.wav", st.upstreams.ses_url.trim_end_matches('/'));
+    let res = st.http.get(&url).timeout(Duration::from_secs(30)).send().await;
+    forward_response(res, "mihenk-ses").await
+}
+
+async fn ses_stt64(
+    State(st): State<Arc<AppState>>,
+    Json(payload): Json<serde_json::Value>,
+) -> axum::response::Response {
+    let url = format!("{}/stt64", st.upstreams.ses_url.trim_end_matches('/'));
+    let res = st
+        .http
+        .post(&url)
+        .timeout(Duration::from_secs(60))
+        .json(&payload)
+        .send()
+        .await;
+    forward_response(res, "mihenk-ses").await
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeedbackReq {
+    #[serde(default)]
+    run_id: String,
+    rating: i32,
+    #[serde(default)]
+    note: String,
+}
+
+async fn submit_feedback(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<FeedbackReq>,
+) -> impl IntoResponse {
+    let valid_rating = matches!(body.rating, -1 | 0 | 1..=5);
+    if !valid_rating || body.note.chars().count() > 2000 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "Geçersiz puan veya çok uzun not (maks. 2000 karakter)." })),
+        );
+    }
+    let device_id = device_id_from(&headers);
+    match st.harness.store.insert_feedback(&device_id, body.run_id.trim(), body.rating, body.note.trim()) {
+        Ok(id) => (StatusCode::OK, Json(json!({ "ok": true, "id": id }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": e }))),
+    }
+}
+
+async fn list_feedback(State(st): State<Arc<AppState>>) -> impl IntoResponse {
+    let items = st.harness.store.list_feedback(50);
+    Json(json!({ "v": CONTRACT_VERSION, "items": items }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ConversationReq {
+    id: String,
+    title: String,
+    #[serde(default = "default_model_name")]
+    model: String,
+}
+
+fn default_model_name() -> String {
+    "magibu-melez".into()
+}
+
+async fn list_conversations(State(st): State<Arc<AppState>>, headers: HeaderMap) -> impl IntoResponse {
+    let device_id = device_id_from(&headers);
+    let conversations = st.harness.store.list_conversations(&device_id, 50);
+    Json(json!({ "v": CONTRACT_VERSION, "conversations": conversations }))
+}
+
+async fn create_conversation(
+    State(st): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<ConversationReq>,
+) -> impl IntoResponse {
+    let id = body.id.trim();
+    let title = body.title.trim();
+    if id.is_empty() || id.len() > 128 || title.is_empty() || title.chars().count() > 240 {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "Sohbet kimliği veya başlık geçersiz." })),
+        );
+    }
+    let device_id = device_id_from(&headers);
+    match st.harness.store.upsert_conversation(id, &device_id, title, body.model.trim()) {
+        Ok(()) => (StatusCode::OK, Json(json!({ "ok": true, "id": id }))),
+        Err(e) => (StatusCode::INTERNAL_SERVER_ERROR, Json(json!({ "ok": false, "error": e }))),
+    }
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MessageReq {
+    role: String,
+    content: String,
+    #[serde(default)]
+    meta: serde_json::Value,
+}
+
+async fn list_conversation_messages(
+    State(st): State<Arc<AppState>>,
+    Path(conv_id): Path<String>,
+) -> impl IntoResponse {
+    let messages = st.harness.store.list_messages(&conv_id, 200);
+    Json(json!({ "v": CONTRACT_VERSION, "conversationId": conv_id, "messages": messages }))
+}
+
+async fn append_conversation_message(
+    State(st): State<Arc<AppState>>,
+    Path(conv_id): Path<String>,
+    Json(body): Json<MessageReq>,
+) -> impl IntoResponse {
+    let role = body.role.trim();
+    if !matches!(role, "user" | "assistant" | "system") || body.content.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(json!({ "ok": false, "error": "Geçersiz mesaj rolü veya boş içerik." })),
+        );
+    }
+    let meta_json = if body.meta.is_null() {
+        "{}".to_string()
+    } else {
+        serde_json::to_string(&body.meta).unwrap_or_else(|_| "{}".into())
+    };
+    match st.harness.store.append_message(&conv_id, role, &body.content, &meta_json) {
+        Ok(id) => (StatusCode::OK, Json(json!({ "ok": true, "id": id }))),
+        Err(e) => (StatusCode::BAD_REQUEST, Json(json!({ "ok": false, "error": e }))),
+    }
 }
 
 async fn list_tools(State(st): State<Arc<AppState>>) -> impl IntoResponse {
@@ -386,6 +645,15 @@ async fn main() {
         .route("/api/mcp/servers", get(list_mcp_servers).post(add_mcp_server))
         .route("/api/run", post(run_stream))
         .route("/api/confirm", post(confirm))
+        .route("/api/pdf/upload", post(pdf_upload))
+        .route("/api/pdf/render", post(pdf_render))
+        .route("/api/pdf/chat", post(pdf_chat))
+        .route("/api/ses/tts", post(ses_tts))
+        .route("/api/ses/tts/{cid}", get(ses_tts_clip))
+        .route("/api/ses/stt64", post(ses_stt64))
+        .route("/api/feedback", get(list_feedback).post(submit_feedback))
+        .route("/api/conversations", get(list_conversations).post(create_conversation))
+        .route("/api/conversations/{conv_id}/messages", get(list_conversation_messages).post(append_conversation_message))
         .layer(DefaultBodyLimit::max(24 * 1024 * 1024))
         .with_state(state);
 

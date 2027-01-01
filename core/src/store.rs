@@ -21,6 +21,39 @@ pub struct RunRecord {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct FeedbackRecord {
+    pub id: i64,
+    pub device_id: String,
+    pub run_id: String,
+    pub rating: i32,
+    pub note: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationRecord {
+    pub id: String,
+    pub device_id: String,
+    pub title: String,
+    pub model: String,
+    pub created_at: i64,
+    pub updated_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MessageRecord {
+    pub id: i64,
+    pub conversation_id: String,
+    pub role: String,
+    pub content: String,
+    pub meta_json: String,
+    pub created_at: i64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct StepRecord {
     pub id: i64,
     pub run_id: String,
@@ -91,8 +124,35 @@ impl TaskStore {
                created_at INTEGER NOT NULL,
                FOREIGN KEY(run_id) REFERENCES runs(run_id) ON DELETE CASCADE
              );
+             CREATE TABLE IF NOT EXISTS feedback (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               device_id TEXT NOT NULL DEFAULT '',
+               run_id TEXT NOT NULL DEFAULT '',
+               rating INTEGER NOT NULL,
+               note TEXT NOT NULL DEFAULT '',
+               created_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS conversations (
+               id TEXT PRIMARY KEY,
+               device_id TEXT NOT NULL DEFAULT '',
+               title TEXT NOT NULL,
+               model TEXT NOT NULL DEFAULT 'magibu-melez',
+               created_at INTEGER NOT NULL,
+               updated_at INTEGER NOT NULL
+             );
+             CREATE TABLE IF NOT EXISTS messages (
+               id INTEGER PRIMARY KEY AUTOINCREMENT,
+               conversation_id TEXT NOT NULL,
+               role TEXT NOT NULL,
+               content TEXT NOT NULL,
+               meta_json TEXT NOT NULL DEFAULT '{}',
+               created_at INTEGER NOT NULL,
+               FOREIGN KEY(conversation_id) REFERENCES conversations(id) ON DELETE CASCADE
+             );
              CREATE INDEX IF NOT EXISTS idx_runs_device ON runs(device_id, created_at DESC);
-             CREATE INDEX IF NOT EXISTS idx_steps_run ON run_steps(run_id, id ASC);",
+             CREATE INDEX IF NOT EXISTS idx_steps_run ON run_steps(run_id, id ASC);
+             CREATE INDEX IF NOT EXISTS idx_conv_device ON conversations(device_id, updated_at DESC);
+             CREATE INDEX IF NOT EXISTS idx_msg_conv ON messages(conversation_id, id ASC);",
         )
         .map_err(|e| format!("SQLite şema hatası: {e}"))?;
         Ok(())
@@ -186,6 +246,122 @@ impl TaskStore {
             Err(_) => vec![],
         }
     }
+
+    pub fn insert_feedback(&self, device_id: &str, run_id: &str, rating: i32, note: &str) -> Result<i64, String> {
+        let c = self.conn.lock().map_err(|_| "DB lock hatası".to_string())?;
+        let ts = now_ts();
+        c.execute(
+            "INSERT INTO feedback(device_id, run_id, rating, note, created_at) VALUES(?1, ?2, ?3, ?4, ?5)",
+            params![device_id, run_id, rating, note, ts],
+        )
+        .map_err(|e| format!("Geri bildirim kaydedilemedi: {e}"))?;
+        Ok(c.last_insert_rowid())
+    }
+
+    pub fn list_feedback(&self, limit: usize) -> Vec<FeedbackRecord> {
+        let Ok(c) = self.conn.lock() else { return vec![] };
+        let mut stmt = match c.prepare(
+            "SELECT id, device_id, run_id, rating, note, created_at FROM feedback ORDER BY id DESC LIMIT ?1",
+        ) {
+            Ok(s) => s,
+            Err(_) => return vec![],
+        };
+        let rows = stmt.query_map(params![limit as i64], |r| {
+            Ok(FeedbackRecord {
+                id: r.get(0)?,
+                device_id: r.get(1)?,
+                run_id: r.get(2)?,
+                rating: r.get(3)?,
+                note: r.get(4)?,
+                created_at: r.get(5)?,
+            })
+        });
+        match rows {
+            Ok(iter) => iter.filter_map(Result::ok).collect(),
+            Err(_) => vec![],
+        }
+    }
+
+    pub fn upsert_conversation(&self, id: &str, device_id: &str, title: &str, model: &str) -> Result<(), String> {
+        let c = self.conn.lock().map_err(|_| "DB lock hatası".to_string())?;
+        let ts = now_ts();
+        c.execute(
+            "INSERT INTO conversations(id, device_id, title, model, created_at, updated_at)
+             VALUES(?1, ?2, ?3, ?4, ?5, ?5)
+             ON CONFLICT(id) DO UPDATE SET title=excluded.title, model=excluded.model, updated_at=excluded.updated_at",
+            params![id, device_id, title, model, ts],
+        )
+        .map_err(|e| format!("Sohbet kaydedilemedi: {e}"))?;
+        Ok(())
+    }
+
+    pub fn list_conversations(&self, device_id: &str, limit: usize) -> Vec<ConversationRecord> {
+        let Ok(c) = self.conn.lock() else { return vec![] };
+        let mut stmt = match c.prepare(
+            "SELECT id, device_id, title, model, created_at, updated_at
+             FROM conversations WHERE (?1 = '' OR device_id = ?1)
+             ORDER BY updated_at DESC LIMIT ?2",
+        ) {
+            Ok(s) => s,
+            Err(_) => return vec![],
+        };
+        let rows = stmt.query_map(params![device_id, limit as i64], |r| {
+            Ok(ConversationRecord {
+                id: r.get(0)?,
+                device_id: r.get(1)?,
+                title: r.get(2)?,
+                model: r.get(3)?,
+                created_at: r.get(4)?,
+                updated_at: r.get(5)?,
+            })
+        });
+        match rows {
+            Ok(iter) => iter.filter_map(Result::ok).collect(),
+            Err(_) => vec![],
+        }
+    }
+
+    pub fn append_message(&self, conversation_id: &str, role: &str, content: &str, meta_json: &str) -> Result<i64, String> {
+        let c = self.conn.lock().map_err(|_| "DB lock hatası".to_string())?;
+        let ts = now_ts();
+        c.execute(
+            "INSERT INTO messages(conversation_id, role, content, meta_json, created_at)
+             VALUES(?1, ?2, ?3, ?4, ?5)",
+            params![conversation_id, role, content, meta_json, ts],
+        )
+        .map_err(|e| format!("Mesaj kaydedilemedi: {e}"))?;
+        let row_id = c.last_insert_rowid();
+        let _ = c.execute(
+            "UPDATE conversations SET updated_at=?1 WHERE id=?2",
+            params![ts, conversation_id],
+        );
+        Ok(row_id)
+    }
+
+    pub fn list_messages(&self, conversation_id: &str, limit: usize) -> Vec<MessageRecord> {
+        let Ok(c) = self.conn.lock() else { return vec![] };
+        let mut stmt = match c.prepare(
+            "SELECT id, conversation_id, role, content, meta_json, created_at
+             FROM messages WHERE conversation_id = ?1 ORDER BY id ASC LIMIT ?2",
+        ) {
+            Ok(s) => s,
+            Err(_) => return vec![],
+        };
+        let rows = stmt.query_map(params![conversation_id, limit as i64], |r| {
+            Ok(MessageRecord {
+                id: r.get(0)?,
+                conversation_id: r.get(1)?,
+                role: r.get(2)?,
+                content: r.get(3)?,
+                meta_json: r.get(4)?,
+                created_at: r.get(5)?,
+            })
+        });
+        match rows {
+            Ok(iter) => iter.filter_map(Result::ok).collect(),
+            Err(_) => vec![],
+        }
+    }
 }
 
 #[cfg(test)]
@@ -207,5 +383,40 @@ mod tests {
         let steps = store.list_steps("run-1");
         assert_eq!(steps.len(), 1);
         assert_eq!(steps[0].tool_name, "gorsel_ciz");
+    }
+
+    #[test]
+    fn sqlite_store_persists_feedback_and_conversations() {
+        let store = TaskStore::open_in_memory().expect("in-memory sqlite");
+        let fb_id = store
+            .insert_feedback("dev-a", "run-1", 1, "Çok net yanıt")
+            .expect("insert feedback");
+        assert!(fb_id > 0);
+        let fbs = store.list_feedback(10);
+        assert_eq!(fbs.len(), 1);
+        assert_eq!(fbs[0].rating, 1);
+        assert_eq!(fbs[0].note, "Çok net yanıt");
+
+        store
+            .upsert_conversation("conv-1", "dev-a", "İTÜ Başvuru", "magibu-melez")
+            .expect("upsert conv");
+        store
+            .upsert_conversation("conv-1", "dev-a", "İTÜ Başvuru Güncel", "magibu-melez")
+            .expect("update conv");
+        let convs = store.list_conversations("dev-a", 10);
+        assert_eq!(convs.len(), 1);
+        assert_eq!(convs[0].title, "İTÜ Başvuru Güncel");
+
+        let m1 = store
+            .append_message("conv-1", "user", "Merhaba", "{}")
+            .expect("msg 1");
+        let m2 = store
+            .append_message("conv-1", "assistant", "Selam!", "{\"runId\":\"run-1\"}")
+            .expect("msg 2");
+        assert!(m2 > m1);
+        let msgs = store.list_messages("conv-1", 20);
+        assert_eq!(msgs.len(), 2);
+        assert_eq!(msgs[0].role, "user");
+        assert_eq!(msgs[1].content, "Selam!");
     }
 }
