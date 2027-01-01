@@ -126,21 +126,26 @@ img, svg, canvas, video, table {
 })();
 </script>''';
 
-  final trimmed = rawHtml.trim();
+  var trimmed = rawHtml.trim();
+  // Yarım kalmış/kapanmamış bir HTML etiketi (<div ...) varsa temizle ki enjekte edilen betik metne düşmesin.
+  final lastLt = trimmed.lastIndexOf('<');
+  final lastGt = trimmed.lastIndexOf('>');
+  if (lastLt > lastGt) {
+    trimmed = trimmed.substring(0, lastLt).trimRight();
+  }
   final lower = trimmed.toLowerCase();
   if (lower.contains('<html') || lower.contains('<!doctype')) {
     var doc = trimmed;
     final headOpen = RegExp(r'<head[^>]*>', caseSensitive: false);
     if (headOpen.hasMatch(doc)) {
-      doc = doc.replaceFirstMapped(headOpen, (m) => '${m.group(0)}\n$themeCss');
+      doc = doc.replaceFirstMapped(headOpen, (m) => '${m.group(0)}\n$themeCss\n$bridgeScript');
     } else {
-      doc = '$themeCss\n$doc';
-    }
-    final bodyClose = RegExp(r'</body>', caseSensitive: false);
-    if (bodyClose.hasMatch(doc)) {
-      doc = doc.replaceFirst(bodyClose, '$bridgeScript\n</body>');
-    } else {
-      doc = '$doc\n$bridgeScript';
+      final htmlOpen = RegExp(r'<html[^>]*>', caseSensitive: false);
+      if (htmlOpen.hasMatch(doc)) {
+        doc = doc.replaceFirstMapped(htmlOpen, (m) => '${m.group(0)}\n<head>$themeCss\n$bridgeScript</head>');
+      } else {
+        doc = '<head>$themeCss\n$bridgeScript</head>\n$doc';
+      }
     }
     return doc;
   }
@@ -151,12 +156,12 @@ img, svg, canvas, video, table {
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 $themeCss
+$bridgeScript
 </head>
 <body>
 <div id="mihenk-smart-root">
 $trimmed
 </div>
-$bridgeScript
 </body>
 </html>''';
 }
