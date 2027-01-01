@@ -949,50 +949,57 @@ fn percent_encode(s: &str) -> String {
     out
 }
 
+fn extract_xml_tag(block: &str, tag: &str) -> String {
+    let open = format!("<{tag}>");
+    let close = format!("</{tag}>");
+    if let Some(s) = block.find(&open) {
+        let rest = &block[s + open.len()..];
+        if let Some(e) = rest.find(&close) {
+            let inner = rest[..e].trim();
+            let inner = inner
+                .strip_prefix("<![CDATA[")
+                .and_then(|x| x.strip_suffix("]]>"))
+                .unwrap_or(inner);
+            return strip_html_tags(inner);
+        }
+    }
+    String::new()
+}
+
 async fn live_web_search(client: &reqwest::Client, query: &str) -> Vec<Value> {
     let mut items: Vec<Value> = Vec::new();
     let enc_q = percent_encode(query);
-    let ddg_url = format!("https://html.duckduckgo.com/html/?q={enc_q}&kl=tr-tr");
+
+    // 1) Güncel genel web/haber sonuçları (Google News RSS — genel, sıfır ezber)
+    let gnews_url = format!(
+        "https://news.google.com/rss/search?q={enc_q}&hl=tr&gl=TR&ceid=TR:tr"
+    );
     if let Ok(resp) = client
-        .get(&ddg_url)
+        .get(&gnews_url)
         .header(
             reqwest::header::USER_AGENT,
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36",
         )
-        .timeout(std::time::Duration::from_secs(12))
+        .timeout(std::time::Duration::from_secs(10))
         .send()
         .await
     {
         if resp.status().is_success() {
-            if let Ok(html) = resp.text().await {
-                let mut rest = html.as_str();
-                while let Some(pos) = rest.find("class=\"result__a\"") {
-                    rest = &rest[pos + 17..];
-                    let Some(gt) = rest.find('>') else { break };
-                    rest = &rest[gt + 1..];
-                    let Some(end_a) = rest.find("</a>") else { break };
-                    let title = strip_html_tags(&rest[..end_a]);
-                    rest = &rest[end_a + 4..];
-
-                    let snippet = if let Some(sp) = rest.find("class=\"result__snippet\"") {
-                        let sub = &rest[sp + 23..];
-                        if let Some(sgt) = sub.find('>') {
-                            let sbody = &sub[sgt + 1..];
-                            let send = sbody
-                                .find("</a>")
-                                .or_else(|| sbody.find("</div>"))
-                                .unwrap_or_else(|| sbody.len().min(360));
-                            strip_html_tags(&sbody[..send])
-                        } else {
-                            String::new()
-                        }
-                    } else {
-                        String::new()
-                    };
+            if let Ok(xml) = resp.text().await {
+                for chunk in xml.split("<item>").skip(1) {
+                    let block = chunk.split("</item>").next().unwrap_or(chunk);
+                    let title = extract_xml_tag(block, "title");
+                    let pub_date = extract_xml_tag(block, "pubDate");
+                    let desc = extract_xml_tag(block, "description");
                     if !title.is_empty() {
-                        items.push(json!({ "baslik": title, "ozet": snippet }));
+                        items.push(json!({
+                            "baslik": title,
+                            "tarih": pub_date,
+                            "ozet": desc.chars().take(240).collect::<String>(),
+                            "kaynak": "google-news"
+                        }));
                     }
-                    if items.len() >= 6 {
+                    if items.len() >= 5 {
                         break;
                     }
                 }
@@ -1000,9 +1007,10 @@ async fn live_web_search(client: &reqwest::Client, query: &str) -> Vec<Value> {
         }
     }
 
-    if items.is_empty() {
+    // 2) Ansiklopedik/genel bilgi tamamlayıcı: Türkçe Wikipedia
+    if items.len() < 3 {
         let wiki_url = format!(
-            "https://tr.wikipedia.org/w/api.php?action=query&list=search&srsearch={enc_q}&srlimit=4&format=json"
+            "https://tr.wikipedia.org/w/api.php?action=query&list=search&srsearch={enc_q}&srlimit=3&format=json"
         );
         if let Ok(resp) = client
             .get(&wiki_url)
