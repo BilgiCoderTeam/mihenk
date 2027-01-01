@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import '../theme/mihenk_theme.dart';
 import 'chart_card.dart';
 
 const _latexSymbols = <String, String>{
@@ -125,16 +126,17 @@ class MathFormulaWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final content = _buildFormula(latex.trim());
+    final t = MihenkTokens.of(context);
+    final content = _buildFormula(t, latex.trim());
     if (!block) return content;
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 8),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       width: double.infinity,
       decoration: BoxDecoration(
-        color: const Color(0xFF17191E),
+        color: t.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF282C36)),
+        border: Border.all(color: t.border),
       ),
       child: Center(
         child: SingleChildScrollView(
@@ -145,7 +147,7 @@ class MathFormulaWidget extends StatelessWidget {
     );
   }
 
-  Widget _buildFormula(String expr) {
+  Widget _buildFormula(MihenkTokens t, String expr) {
     final fracMatch = RegExp(r'^(.*?)\\frac\{([^{}]+)\}\{([^{}]+)\}(.*)$', dotAll: true).firstMatch(expr);
     if (fracMatch != null) {
       final before = fracMatch.group(1)!.trim();
@@ -157,7 +159,7 @@ class MathFormulaWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (before.isNotEmpty) ...[
-            _buildFormula(before),
+            _buildFormula(t, before),
             const SizedBox(width: 4),
           ],
           IntrinsicWidth(
@@ -166,19 +168,19 @@ class MathFormulaWidget extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: _buildFormula(num),
+                  child: _buildFormula(t, num),
                 ),
-                Container(height: 1.2, color: const Color(0xFFF0F2F6)),
+                Container(height: 1.2, color: t.text),
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: _buildFormula(den),
+                  child: _buildFormula(t, den),
                 ),
               ],
             ),
           ),
           if (after.isNotEmpty) ...[
             const SizedBox(width: 4),
-            _buildFormula(after),
+            _buildFormula(t, after),
           ],
         ],
       );
@@ -194,29 +196,29 @@ class MathFormulaWidget extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           if (before.isNotEmpty) ...[
-            _buildFormula(before),
+            _buildFormula(t, before),
             const SizedBox(width: 3),
           ],
           Row(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
+              Text(
                 '√',
-                style: TextStyle(color: Color(0xFFE6B84C), fontSize: 18, height: 1.0),
+                style: TextStyle(color: t.accent, fontSize: 18, height: 1.0),
               ),
               Container(
-                decoration: const BoxDecoration(
-                  border: Border(top: BorderSide(color: Color(0xFFE6B84C), width: 1.2)),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: t.accent, width: 1.2)),
                 ),
                 padding: const EdgeInsets.fromLTRB(3, 1, 3, 0),
-                child: _buildFormula(inner),
+                child: _buildFormula(t, inner),
               ),
             ],
           ),
           if (after.isNotEmpty) ...[
             const SizedBox(width: 3),
-            _buildFormula(after),
+            _buildFormula(t, after),
           ],
         ],
       );
@@ -225,7 +227,7 @@ class MathFormulaWidget extends StatelessWidget {
     return Text(
       formatLatexText(expr),
       style: TextStyle(
-        color: block ? const Color(0xFFE6B84C) : const Color(0xFF6FA8FF),
+        color: block ? t.accent : t.accent,
         fontSize: block ? 16 : 14.5,
         fontStyle: FontStyle.italic,
         fontWeight: FontWeight.w500,
@@ -363,6 +365,7 @@ class RichMessageView extends StatelessWidget {
   }
 
   Widget _renderBlock(BuildContext context, _MdBlock b) {
+    final t = MihenkTokens.of(context);
     switch (b.kind) {
       case _MdKind.heading:
         final size = b.level == 1 ? 20.0 : b.level == 2 ? 17.5 : 15.5;
@@ -371,7 +374,7 @@ class RichMessageView extends StatelessWidget {
           child: Text(
             b.text,
             style: TextStyle(
-              color: const Color(0xFFF0F2F6),
+              color: t.text,
               fontSize: size,
               fontWeight: FontWeight.w700,
               height: 1.35,
@@ -382,9 +385,9 @@ class RichMessageView extends StatelessWidget {
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
-            color: const Color(0xFF0D0E11),
+            color: t.codeBg,
             borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFF282C36)),
+            border: Border.all(color: t.border),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -395,7 +398,7 @@ class RichMessageView extends StatelessWidget {
                   children: [
                     Text(
                       b.lang.isEmpty ? 'kod' : b.lang,
-                      style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 11.5),
+                      style: TextStyle(color: t.muted, fontSize: 11.5),
                     ),
                     const Spacer(),
                     IconButton(
@@ -404,19 +407,19 @@ class RichMessageView extends StatelessWidget {
                       onPressed: () {
                         Clipboard.setData(ClipboardData(text: b.text));
                       },
-                      icon: const Icon(Icons.copy_outlined, size: 15, color: Color(0xFF8C93A3)),
+                      icon: Icon(Icons.copy_outlined, size: 15, color: t.muted),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: Color(0xFF282C36)),
+              Divider(height: 1, color: t.border),
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
                 padding: const EdgeInsets.all(12),
                 child: SelectableText(
                   b.text,
-                  style: const TextStyle(
-                    color: Color(0xFFF0F2F6),
+                  style: TextStyle(
+                    color: t.text,
                     fontFamily: 'monospace',
                     fontSize: 12.5,
                     height: 1.45,
@@ -434,11 +437,11 @@ class RichMessageView extends StatelessWidget {
         return Container(
           margin: const EdgeInsets.symmetric(vertical: 4),
           padding: const EdgeInsets.fromLTRB(12, 6, 10, 6),
-          decoration: const BoxDecoration(
-            border: Border(left: BorderSide(color: Color(0xFF6FA8FF), width: 3)),
-            color: Color(0xFF17191E),
+          decoration: BoxDecoration(
+            border: Border(left: BorderSide(color: t.accent, width: 3)),
+            color: t.surface,
           ),
-          child: _buildInline(b.text),
+          child: _buildInline(t, b.text),
         );
       case _MdKind.listItem:
         return Padding(
@@ -450,14 +453,14 @@ class RichMessageView extends StatelessWidget {
                 width: 22,
                 child: Text(
                   b.marker,
-                  style: const TextStyle(
-                    color: Color(0xFFE6B84C),
+                  style: TextStyle(
+                    color: t.accent,
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
               ),
-              Expanded(child: _buildInline(b.text)),
+              Expanded(child: _buildInline(t, b.text)),
             ],
           ),
         );
@@ -467,19 +470,19 @@ class RichMessageView extends StatelessWidget {
           child: Container(
             margin: const EdgeInsets.symmetric(vertical: 8),
             decoration: BoxDecoration(
-              border: Border.all(color: const Color(0xFF282C36)),
+              border: Border.all(color: t.border),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Table(
               defaultColumnWidth: const IntrinsicColumnWidth(),
               border: TableBorder.symmetric(
-                inside: const BorderSide(color: Color(0xFF282C36), width: 0.8),
+                inside: BorderSide(color: t.border, width: 0.8),
               ),
               children: List.generate(b.rows.length, (r) {
                 final isHead = r == 0;
                 return TableRow(
                   decoration: BoxDecoration(
-                    color: isHead ? const Color(0xFF1E2128) : const Color(0xFF17191E),
+                    color: isHead ? t.surface2 : t.surface,
                   ),
                   children: b.rows[r].map((cell) {
                     return Padding(
@@ -487,7 +490,7 @@ class RichMessageView extends StatelessWidget {
                       child: Text(
                         cell,
                         style: TextStyle(
-                          color: const Color(0xFFF0F2F6),
+                          color: t.text,
                           fontSize: 12.5,
                           fontWeight: isHead ? FontWeight.w600 : FontWeight.w400,
                         ),
@@ -502,12 +505,12 @@ class RichMessageView extends StatelessWidget {
       case _MdKind.paragraph:
         return Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
-          child: _buildInline(b.text),
+          child: _buildInline(t, b.text),
         );
     }
   }
 
-  Widget _buildInline(String text) {
+  Widget _buildInline(MihenkTokens t, String text) {
     final pattern = RegExp(
       r'(\*\*(.+?)\*\*|`([^`]+)`|\$([^$]+)\$|\\\((.+?)\\\)|\*([^*]+)\*)',
     );
@@ -521,16 +524,16 @@ class RichMessageView extends StatelessWidget {
       if (m.group(2) != null) {
         spans.add(TextSpan(
           text: m.group(2),
-          style: const TextStyle(fontWeight: FontWeight.w700, color: Color(0xFFF0F2F6)),
+          style: TextStyle(fontWeight: FontWeight.w700, color: t.text),
         ));
       } else if (m.group(3) != null) {
         spans.add(TextSpan(
           text: ' ${m.group(3)} ',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'monospace',
             fontSize: 13,
-            backgroundColor: Color(0xFF1E2128),
-            color: Color(0xFFE6B84C),
+            backgroundColor: t.surface2,
+            color: t.accent,
           ),
         ));
       } else if (m.group(4) != null || m.group(5) != null) {
@@ -543,8 +546,8 @@ class RichMessageView extends StatelessWidget {
         } else {
           spans.add(TextSpan(
             text: formatLatexText(expr),
-            style: const TextStyle(
-              color: Color(0xFF6FA8FF),
+            style: TextStyle(
+              color: t.accent,
               fontStyle: FontStyle.italic,
               fontWeight: FontWeight.w500,
             ),
@@ -553,7 +556,7 @@ class RichMessageView extends StatelessWidget {
       } else if (m.group(6) != null) {
         spans.add(TextSpan(
           text: m.group(6),
-          style: const TextStyle(fontStyle: FontStyle.italic),
+          style: TextStyle(fontStyle: FontStyle.italic),
         ));
       }
       cursor = m.end;
@@ -565,7 +568,7 @@ class RichMessageView extends StatelessWidget {
 
     return SelectableText.rich(
       TextSpan(
-        style: const TextStyle(color: Color(0xFFF0F2F6), fontSize: 14.5, height: 1.52),
+        style: TextStyle(color: t.text, fontSize: 14.5, height: 1.52),
         children: spans,
       ),
     );

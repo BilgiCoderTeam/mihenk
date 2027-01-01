@@ -3,8 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mihenk_app/main.dart';
 import 'package:mihenk_app/services/local_store.dart';
 import 'package:mihenk_app/services/mihenk_client.dart';
+import 'package:mihenk_app/theme/mihenk_theme.dart';
+import 'package:mihenk_app/ui/brand_mark.dart';
 import 'package:mihenk_app/ui/chart_card.dart';
 import 'package:mihenk_app/ui/ebruli_studio_view.dart';
 import 'package:mihenk_app/ui/feedback_bar.dart';
@@ -190,5 +193,19 @@ $$E = \frac{a}{b} + \sqrt{x^2 + 1}$$
 
     await tester.pumpWidget(MaterialApp(home: Scaffold(body: VoiceModePanel(client: client))));
     expect(find.text('Türkçe Ses Stüdyosu (STT + Ahenk TTS)'), findsOneWidget);
+  });
+
+  testWidgets('MihenkApp uses original light stone theme (#F4F3F0) and red BrandMark (#E30613)', (tester) async {
+    final mock = MockClient((req) async => http.Response('{"runs":[],"conversations":[]}', 200));
+    final client = MihenkClient(baseUrl: 'http://127.0.0.1:8099', deviceId: '11111111-1111-4111-8111-111111111111', httpClient: mock);
+
+    await tester.pumpWidget(MihenkApp(client: client));
+    await tester.pumpAndSettle();
+
+    expect(MihenkTokens.light.bg, const Color(0xFFF4F3F0));
+    expect(MihenkTokens.light.accent, const Color(0xFFE30613));
+    expect(find.byType(BrandMark), findsAtLeastNWidgets(1));
+    expect(find.text('Türkiye’nin en uzun 5 nehrini anlat'), findsOneWidget);
+    expect(find.text('Kısa bir kira sözleşmesi PDF hazırla'), findsOneWidget);
   });
 }

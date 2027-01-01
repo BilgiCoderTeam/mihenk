@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
+import '../theme/mihenk_theme.dart';
 import '../services/mihenk_client.dart';
 
 class EbruliStudioView extends StatefulWidget {
@@ -87,8 +88,8 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
     });
   }
 
-  Widget _buildBadge(String label, bool online) {
-    final c = online ? const Color(0xFF56C288) : const Color(0xFF8C93A3);
+  Widget _buildBadge(MihenkTokens t, String label, bool online) {
+    final c = online ? t.ok : t.muted;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
       decoration: BoxDecoration(
@@ -107,10 +108,10 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
     );
   }
 
-  Widget _buildPreview() {
+  Widget _buildPreview(MihenkTokens t) {
     final raw = _resultDataUrl;
     if (raw == null || raw.isEmpty) {
-      return const Center(
+      return Center(
         child: Text(
           'Üretilen veya düzenlenen görsel burada gösterilir.',
           style: TextStyle(color: Color(0xFF8C93A3), fontSize: 13),
@@ -124,7 +125,7 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
       final clean = raw.contains(',') ? raw.split(',').last : raw;
       return Image.memory(base64Decode(clean), fit: BoxFit.contain);
     } catch (_) {
-      return const Center(
+      return Center(
         child: Text('Görsel verisi çözümlenemedi.', style: TextStyle(color: Color(0xFFEF6B6B))),
       );
     }
@@ -132,6 +133,7 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
 
   @override
   Widget build(BuildContext context) {
+    final t = MihenkTokens.of(context);
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Row(
@@ -145,9 +147,9 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                   spacing: 6,
                   runSpacing: 6,
                   children: [
-                    _buildBadge('Ebruli', _health.ebruliReady),
-                    _buildBadge('Edit', _health.editReady),
-                    _buildBadge('Melez', _health.magibuMelez),
+                    _buildBadge(t, 'Ebruli', _health.ebruliReady),
+                    _buildBadge(t, 'Edit', _health.editReady),
+                    _buildBadge(t, 'Melez', _health.magibuMelez),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -164,11 +166,11 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                   controller: _promptCtrl,
                   minLines: 3,
                   maxLines: 5,
-                  style: const TextStyle(color: Color(0xFFF0F2F6), fontSize: 13.5),
+                  style: TextStyle(color: Color(0xFFF0F2F6), fontSize: 13.5),
                   decoration: InputDecoration(
                     labelText: _editMode ? 'Düzenleme Komutu' : 'Türkçe İstek',
                     filled: true,
-                    fillColor: const Color(0xFF17191E),
+                    fillColor: t.surface,
                     border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                   ),
                 ),
@@ -187,7 +189,7 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                   const SizedBox(height: 10),
                   DropdownButtonFormField<String>(
                     initialValue: _tarz,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Tarz',
                       filled: true,
                       fillColor: Color(0xFF17191E),
@@ -206,7 +208,7 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                   TextField(
                     controller: _seedCtrl,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Tohum (opsiyonel)',
                       filled: true,
                       fillColor: Color(0xFF17191E),
@@ -216,18 +218,18 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                   TextField(
                     controller: _photoBase64Ctrl,
                     maxLines: 2,
-                    decoration: const InputDecoration(
+                    decoration: InputDecoration(
                       labelText: 'Referans Fotoğraf (base64)',
                       filled: true,
                       fillColor: Color(0xFF17191E),
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Text('Güç: ${_guc.toStringAsFixed(2)}', style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12)),
+                  Text('Güç: ${_guc.toStringAsFixed(2)}', style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12)),
                   Slider(value: _guc, min: 0.4, max: 1.0, onChanged: (v) => setState(() => _guc = v)),
-                  Text('CFG: ${_cfg.toStringAsFixed(1)}', style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12)),
+                  Text('CFG: ${_cfg.toStringAsFixed(1)}', style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12)),
                   Slider(value: _cfg, min: 1.0, max: 8.0, onChanged: (v) => setState(() => _cfg = v)),
-                  Text('Adım: $_adim', style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12)),
+                  Text('Adım: $_adim', style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12)),
                   Slider(
                     value: _adim.toDouble(),
                     min: 8,
@@ -240,8 +242,8 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                 FilledButton.icon(
                   onPressed: _busy ? null : _run,
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFFE6B84C),
-                    foregroundColor: const Color(0xFF111215),
+                    backgroundColor: t.accent,
+                    foregroundColor: t.accentText,
                     minimumSize: const Size(double.infinity, 44),
                   ),
                   icon: _busy
@@ -252,7 +254,7 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
                 if (_status != null)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),
-                    child: Text(_status!, style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12.5)),
+                    child: Text(_status!, style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12.5)),
                   ),
               ],
             ),
@@ -262,19 +264,19 @@ class _EbruliStudioViewState extends State<EbruliStudioView> {
             child: Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: const Color(0xFF0D0E11),
+                color: t.surface2,
                 borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFF282C36)),
+                border: Border.all(color: t.border),
               ),
               child: Column(
                 children: [
-                  Expanded(child: _buildPreview()),
+                  Expanded(child: _buildPreview(t)),
                   if (_resultCaption != null && _resultCaption!.isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
                       child: SelectableText(
                         _resultCaption!,
-                        style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12),
+                        style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12),
                       ),
                     ),
                 ],

@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import '../theme/mihenk_theme.dart';
 import '../services/mihenk_client.dart';
 
 class VoiceModePanel extends StatefulWidget {
@@ -83,6 +84,7 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
 
   @override
   Widget build(BuildContext context) {
+    final t = MihenkTokens.of(context);
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Center(
@@ -91,7 +93,7 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
           child: ListView(
             children: [
               Row(
-                children: const [
+                children: [
                   Icon(Icons.graphic_eq, color: Color(0xFF6FA8FF), size: 22),
                   SizedBox(width: 8),
                   Text(
@@ -105,9 +107,9 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                 height: 110,
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF17191E),
+                  color: t.surface,
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: const Color(0xFF282C36)),
+                  border: Border.all(color: t.border),
                 ),
                 child: AnimatedBuilder(
                   animation: _waveCtrl,
@@ -115,6 +117,8 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                     painter: _WaveformPainter(
                       phase: _waveCtrl.value * math.pi * 2,
                       active: _active,
+                      activeColor: t.accent,
+                      idleColor: t.border,
                     ),
                     size: const Size(double.infinity, 90),
                   ),
@@ -129,7 +133,7 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                   labelText: 'Ahenk TTS ile Seslendir',
                   hintText: 'Türkçe metin yazın...',
                   filled: true,
-                  fillColor: const Color(0xFF17191E),
+                  fillColor: t.surface,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
@@ -139,8 +143,8 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                 child: FilledButton.icon(
                   onPressed: _busy ? null : _speak,
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF6FA8FF),
-                    foregroundColor: const Color(0xFF111215),
+                    backgroundColor: t.accent,
+                    foregroundColor: t.accentText,
                   ),
                   icon: const Icon(Icons.volume_up_outlined, size: 17),
                   label: const Text('Seslendir'),
@@ -154,7 +158,7 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                   labelText: 'Ses Kaydı (base64, Whisper STT)',
                   hintText: 'm4a/wav base64 verisi...',
                   filled: true,
-                  fillColor: const Color(0xFF17191E),
+                  fillColor: t.surface,
                   border: OutlineInputBorder(borderRadius: BorderRadius.circular(10)),
                 ),
               ),
@@ -164,8 +168,8 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                   FilledButton.icon(
                     onPressed: _busy ? null : _transcribe,
                     style: FilledButton.styleFrom(
-                      backgroundColor: const Color(0xFFE6B84C),
-                      foregroundColor: const Color(0xFF111215),
+                      backgroundColor: t.accent,
+                      foregroundColor: t.accentText,
                     ),
                     icon: const Icon(Icons.mic_none_outlined, size: 17),
                     label: const Text('Metne Çevir'),
@@ -184,20 +188,20 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF17191E),
+                    color: t.surface,
                     borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: const Color(0xFF282C36)),
+                    border: Border.all(color: t.border),
                   ),
                   child: SelectableText(
                     _transcript,
-                    style: const TextStyle(color: Color(0xFFF0F2F6), fontSize: 13.5),
+                    style: TextStyle(color: Color(0xFFF0F2F6), fontSize: 13.5),
                   ),
                 ),
               ],
               if (_status != null)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
-                  child: Text(_status!, style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12.5)),
+                  child: Text(_status!, style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12.5)),
                 ),
             ],
           ),
@@ -210,14 +214,16 @@ class _VoiceModePanelState extends State<VoiceModePanel> with SingleTickerProvid
 class _WaveformPainter extends CustomPainter {
   final double phase;
   final bool active;
-  _WaveformPainter({required this.phase, required this.active});
+  final Color activeColor;
+  final Color idleColor;
+  _WaveformPainter({required this.phase, required this.active, required this.activeColor, required this.idleColor});
 
   @override
   void paint(Canvas canvas, Size size) {
     const bars = 28;
     final slot = size.width / bars;
     final paint = Paint()
-      ..color = active ? const Color(0xFF6FA8FF) : const Color(0xFF282C36)
+      ..color = active ? activeColor : idleColor
       ..strokeWidth = 4
       ..strokeCap = StrokeCap.round;
 

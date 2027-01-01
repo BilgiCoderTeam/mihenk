@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import '../theme/mihenk_theme.dart';
 
 class FeedbackBar extends StatefulWidget {
   final String runId;
@@ -43,13 +44,14 @@ class _FeedbackBarState extends State<FeedbackBar> {
 
   @override
   Widget build(BuildContext context) {
+    final t = MihenkTokens.of(context);
     return Container(
       margin: const EdgeInsets.only(top: 10),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
-        color: const Color(0xFF17191E),
+        color: t.surface,
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: const Color(0xFF282C36)),
+        border: Border.all(color: t.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -68,7 +70,7 @@ class _FeedbackBarState extends State<FeedbackBar> {
                 icon: Icon(
                   Icons.thumb_up_outlined,
                   size: 16,
-                  color: _rating == 1 ? const Color(0xFF56C288) : const Color(0xFF8C93A3),
+                  color: _rating == 1 ? t.ok : t.muted,
                 ),
               ),
               IconButton(
@@ -83,7 +85,7 @@ class _FeedbackBarState extends State<FeedbackBar> {
                 icon: Icon(
                   Icons.thumb_down_outlined,
                   size: 16,
-                  color: _rating == -1 ? const Color(0xFFEF6B6B) : const Color(0xFF8C93A3),
+                  color: _rating == -1 ? t.danger : t.muted,
                 ),
               ),
               const Spacer(),
@@ -107,7 +109,7 @@ class _FeedbackBarState extends State<FeedbackBar> {
                       hintText: 'Kısa not (isteğe bağlı)...',
                       hintStyle: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12),
                       filled: true,
-                      fillColor: const Color(0xFF1E2128),
+                      fillColor: t.surface2,
                       border: OutlineInputBorder(
                         borderRadius: BorderRadius.circular(8),
                         borderSide: const BorderSide(color: Color(0xFF282C36)),
@@ -119,8 +121,8 @@ class _FeedbackBarState extends State<FeedbackBar> {
                 FilledButton(
                   onPressed: _sending ? null : () => _send(_rating ?? -1),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF6FA8FF),
-                    foregroundColor: const Color(0xFF111215),
+                    backgroundColor: t.accent,
+                    foregroundColor: t.accentText,
                     minimumSize: const Size(0, 32),
                   ),
                   child: const Text('Gönder', style: TextStyle(fontSize: 12)),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
+import '../theme/mihenk_theme.dart';
 
 class MihenkChartSpec {
   final String type; // bar | line | pie
@@ -44,12 +45,12 @@ class MihenkChartSpec {
 }
 
 const _chartColors = [
-  Color(0xFF6FA8FF),
-  Color(0xFFE6B84C),
-  Color(0xFF56C288),
-  Color(0xFFEF6B6B),
-  Color(0xFFB48CFF),
-  Color(0xFF4FD1C5),
+  Color(0xFFE30613),
+  Color(0xFF111214),
+  Color(0xFF15803D),
+  Color(0xFFB45309),
+  Color(0xFF2563EB),
+  Color(0xFF686660),
 ];
 
 class MihenkChartCard extends StatelessWidget {
@@ -58,24 +59,21 @@ class MihenkChartCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = MihenkTokens.of(context);
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 10),
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: const Color(0xFF17191E),
+        color: t.surface,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF282C36)),
+        border: Border.all(color: t.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             spec.title,
-            style: const TextStyle(
-              color: Color(0xFFF0F2F6),
-              fontSize: 13.5,
-              fontWeight: FontWeight.w600,
-            ),
+            style: TextStyle(color: t.text, fontSize: 13.5, fontWeight: FontWeight.w600),
           ),
           const SizedBox(height: 12),
           SizedBox(
@@ -83,9 +81,9 @@ class MihenkChartCard extends StatelessWidget {
             width: double.infinity,
             child: CustomPaint(
               painter: switch (spec.type) {
-                'line' => _LineChartPainter(spec.values),
-                'pie' => _PieChartPainter(spec.values),
-                _ => _BarChartPainter(spec.values),
+                'line' => _LineChartPainter(spec.values, t.border, t.accent),
+                'pie' => _PieChartPainter(spec.values, t.surface),
+                _ => _BarChartPainter(spec.values, t.border),
               },
             ),
           ),
@@ -108,7 +106,7 @@ class MihenkChartCard extends StatelessWidget {
                   const SizedBox(width: 5),
                   Text(
                     '${spec.labels[i]}: $valText',
-                    style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 11.5),
+                    style: TextStyle(color: t.muted, fontSize: 11.5),
                   ),
                 ],
               );
@@ -122,13 +120,14 @@ class MihenkChartCard extends StatelessWidget {
 
 class _BarChartPainter extends CustomPainter {
   final List<double> values;
-  _BarChartPainter(this.values);
+  final Color gridColor;
+  _BarChartPainter(this.values, this.gridColor);
 
   @override
   void paint(Canvas canvas, Size size) {
     final maxVal = values.fold<double>(0.0001, (a, b) => math.max(a, b.abs()));
     final gridPaint = Paint()
-      ..color = const Color(0xFF282C36)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (int i = 0; i <= 3; i++) {
       final y = size.height * (i / 3);
@@ -156,12 +155,14 @@ class _BarChartPainter extends CustomPainter {
 
 class _LineChartPainter extends CustomPainter {
   final List<double> values;
-  _LineChartPainter(this.values);
+  final Color gridColor;
+  final Color lineColor;
+  _LineChartPainter(this.values, this.gridColor, this.lineColor);
 
   @override
   void paint(Canvas canvas, Size size) {
     final gridPaint = Paint()
-      ..color = const Color(0xFF282C36)
+      ..color = gridColor
       ..strokeWidth = 1;
     for (int i = 0; i <= 3; i++) {
       final y = size.height * (i / 3);
@@ -190,12 +191,12 @@ class _LineChartPainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = const Color(0xFF6FA8FF)
+        ..color = lineColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.4
         ..strokeCap = StrokeCap.round,
     );
-    final dotPaint = Paint()..color = const Color(0xFFE6B84C);
+    final dotPaint = Paint()..color = lineColor;
     for (final pt in pts) {
       canvas.drawCircle(pt, 4, dotPaint);
     }
@@ -207,7 +208,8 @@ class _LineChartPainter extends CustomPainter {
 
 class _PieChartPainter extends CustomPainter {
   final List<double> values;
-  _PieChartPainter(this.values);
+  final Color holeColor;
+  _PieChartPainter(this.values, this.holeColor);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -230,7 +232,7 @@ class _PieChartPainter extends CustomPainter {
     canvas.drawCircle(
       Offset(size.width / 2, size.height / 2),
       radius * 0.45,
-      Paint()..color = const Color(0xFF17191E),
+      Paint()..color = holeColor,
     );
   }
 

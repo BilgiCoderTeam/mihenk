@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:material_ui/material_ui.dart';
+import '../theme/mihenk_theme.dart';
 import '../services/mihenk_client.dart';
 
 class PdfWorkspaceView extends StatefulWidget {
@@ -82,6 +83,7 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
 
   @override
   Widget build(BuildContext context) {
+    final t = MihenkTokens.of(context);
     return Padding(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -89,9 +91,9 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
         children: [
           Row(
             children: [
-              const Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFE6B84C), size: 20),
+              Icon(Icons.picture_as_pdf_outlined, color: Color(0xFFE6B84C), size: 20),
               const SizedBox(width: 8),
-              const Text(
+              Text(
                 'Belge / PDF Çalışma Alanı',
                 style: TextStyle(color: Color(0xFFF0F2F6), fontSize: 17, fontWeight: FontWeight.w700),
               ),
@@ -100,10 +102,10 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
                 FilledButton.icon(
                   onPressed: () => widget.onAskAboutDocument!(_docIdCtrl.text.trim(), _page),
                   style: FilledButton.styleFrom(
-                    backgroundColor: const Color(0xFF6FA8FF),
-                    foregroundColor: const Color(0xFF111215),
+                    backgroundColor: t.accent,
+                    foregroundColor: t.accentText,
                   ),
-                  icon: const Icon(Icons.chat_bubble_outline, size: 16),
+                  icon: Icon(Icons.chat_bubble_outline, size: 16),
                   label: const Text('Agentic OS ile Sor'),
                 ),
             ],
@@ -114,15 +116,15 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
               Expanded(
                 child: TextField(
                   controller: _docIdCtrl,
-                  style: const TextStyle(color: Color(0xFFF0F2F6), fontSize: 13.5),
+                  style: TextStyle(color: Color(0xFFF0F2F6), fontSize: 13.5),
                   decoration: InputDecoration(
                     hintText: 'Belge ID (mihenk-pdf)',
-                    hintStyle: const TextStyle(color: Color(0xFF8C93A3)),
+                    hintStyle: TextStyle(color: Color(0xFF8C93A3)),
                     filled: true,
-                    fillColor: const Color(0xFF17191E),
+                    fillColor: t.surface,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFF282C36)),
+                      borderSide: BorderSide(color: Color(0xFF282C36)),
                     ),
                   ),
                 ),
@@ -131,8 +133,8 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
               FilledButton(
                 onPressed: _busy ? null : () => _renderPage(1),
                 style: FilledButton.styleFrom(
-                  backgroundColor: const Color(0xFFE6B84C),
-                  foregroundColor: const Color(0xFF111215),
+                  backgroundColor: t.accent,
+                  foregroundColor: t.accentText,
                 ),
                 child: const Text('Göster'),
               ),
@@ -144,16 +146,16 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
               Expanded(
                 child: TextField(
                   controller: _sampleTextCtrl,
-                  style: const TextStyle(color: Color(0xFFF0F2F6), fontSize: 12.5),
+                  style: TextStyle(color: Color(0xFFF0F2F6), fontSize: 12.5),
                   decoration: InputDecoration(
                     isDense: true,
                     hintText: 'Hızlı belge metni veya PDF içeriği yapıştırıp yükle...',
-                    hintStyle: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12),
+                    hintStyle: TextStyle(color: Color(0xFF8C93A3), fontSize: 12),
                     filled: true,
-                    fillColor: const Color(0xFF17191E),
+                    fillColor: t.surface,
                     border: OutlineInputBorder(
                       borderRadius: BorderRadius.circular(10),
-                      borderSide: const BorderSide(color: Color(0xFF282C36)),
+                      borderSide: BorderSide(color: Color(0xFF282C36)),
                     ),
                   ),
                 ),
@@ -161,7 +163,7 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
               const SizedBox(width: 8),
               OutlinedButton.icon(
                 onPressed: _busy ? null : _uploadSample,
-                icon: const Icon(Icons.upload_file_outlined, size: 16),
+                icon: Icon(Icons.upload_file_outlined, size: 16),
                 label: const Text('Yükle'),
               ),
             ],
@@ -171,16 +173,16 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
               padding: const EdgeInsets.only(top: 8),
               child: Text(
                 _status!,
-                style: const TextStyle(color: Color(0xFF8C93A3), fontSize: 12.5),
+                style: TextStyle(color: Color(0xFF8C93A3), fontSize: 12.5),
               ),
             ),
           const SizedBox(height: 12),
           Expanded(
             child: Container(
               decoration: BoxDecoration(
-                color: const Color(0xFF0D0E11),
+                color: t.surface2,
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0xFF282C36)),
+                border: Border.all(color: t.border),
               ),
               child: _pageBytes != null
                   ? InteractiveViewer(
@@ -190,7 +192,7 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
                         child: Image.memory(_pageBytes!, fit: BoxFit.contain),
                       ),
                     )
-                  : const Center(
+                  : Center(
                       child: Text(
                         'mihenk-pdf sayfası burada yakınlaştırılabilir olarak gösterilir.',
                         style: TextStyle(color: Color(0xFF8C93A3), fontSize: 13),
@@ -204,16 +206,16 @@ class _PdfWorkspaceViewState extends State<PdfWorkspaceView> {
             children: [
               IconButton(
                 onPressed: _busy || _page <= 1 ? null : () => _renderPage(_page - 1),
-                icon: const Icon(Icons.chevron_left),
+                icon: Icon(Icons.chevron_left),
                 tooltip: 'Önceki Sayfa',
               ),
               Text(
                 'Sayfa $_page / $_pageCount',
-                style: const TextStyle(color: Color(0xFFF0F2F6), fontSize: 13),
+                style: TextStyle(color: Color(0xFFF0F2F6), fontSize: 13),
               ),
               IconButton(
                 onPressed: _busy || _page >= _pageCount ? null : () => _renderPage(_page + 1),
-                icon: const Icon(Icons.chevron_right),
+                icon: Icon(Icons.chevron_right),
                 tooltip: 'Sonraki Sayfa',
               ),
             ],
