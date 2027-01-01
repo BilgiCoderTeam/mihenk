@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import '../theme/mihenk_theme.dart';
 import 'chart_card.dart';
+import 'smart_ui_card.dart';
 
 const _latexSymbols = <String, String>{
   r'\alpha': 'α',
@@ -239,7 +240,8 @@ class MathFormulaWidget extends StatelessWidget {
 
 class RichMessageView extends StatelessWidget {
   final String text;
-  const RichMessageView({super.key, required this.text});
+  final bool isStreaming;
+  const RichMessageView({super.key, required this.text, this.isStreaming = false});
 
   @override
   Widget build(BuildContext context) {
@@ -268,12 +270,21 @@ class RichMessageView extends StatelessWidget {
         final lang = trimmed.substring(3).trim().toLowerCase();
         final buf = <String>[];
         i++;
-        while (i < lines.length && !lines[i].trim().startsWith('```')) {
+        var closed = false;
+        while (i < lines.length) {
+          if (lines[i].trim().startsWith('```')) {
+            closed = true;
+            i++;
+            break;
+          }
           buf.add(lines[i]);
           i++;
         }
-        i++;
         final body = buf.join('\n');
+        if (lang == 'smart-ui' || lang == 'smartui' || lang == 'smart_ui') {
+          out.add(_MdBlock.smartUi(body, streaming: isStreaming && !closed));
+          continue;
+        }
         if (lang == 'grafik' || lang == 'chart') {
           final spec = MihenkChartSpec.tryParse(body);
           if (spec != null) {
@@ -431,6 +442,8 @@ class RichMessageView extends StatelessWidget {
         );
       case _MdKind.chart:
         return MihenkChartCard(spec: b.chart!);
+      case _MdKind.smartUi:
+        return SmartUiCard(html: b.text, streaming: b.streaming);
       case _MdKind.math:
         return MathFormulaWidget(latex: b.text, block: true);
       case _MdKind.quote:
@@ -575,7 +588,7 @@ class RichMessageView extends StatelessWidget {
   }
 }
 
-enum _MdKind { heading, paragraph, code, math, chart, quote, listItem, table }
+enum _MdKind { heading, paragraph, code, math, chart, smartUi, quote, listItem, table }
 
 class _MdBlock {
   final _MdKind kind;
@@ -585,6 +598,7 @@ class _MdBlock {
   final int level;
   final MihenkChartSpec? chart;
   final List<List<String>> rows;
+  final bool streaming;
 
   const _MdBlock._({
     required this.kind,
@@ -594,6 +608,7 @@ class _MdBlock {
     this.level = 1,
     this.chart,
     this.rows = const [],
+    this.streaming = false,
   });
 
   factory _MdBlock.heading(int level, String text) =>
@@ -606,6 +621,8 @@ class _MdBlock {
       _MdBlock._(kind: _MdKind.math, text: text);
   factory _MdBlock.chart(MihenkChartSpec spec) =>
       _MdBlock._(kind: _MdKind.chart, chart: spec);
+  factory _MdBlock.smartUi(String html, {bool streaming = false}) =>
+      _MdBlock._(kind: _MdKind.smartUi, text: html, streaming: streaming);
   factory _MdBlock.quote(String text) =>
       _MdBlock._(kind: _MdKind.quote, text: text);
   factory _MdBlock.listItem(String marker, String text) =>

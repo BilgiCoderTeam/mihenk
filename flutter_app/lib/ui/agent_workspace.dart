@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import '../contract/events.dart';
+import '../services/file_picker_bridge.dart';
 import '../services/local_store.dart';
 import '../services/mihenk_client.dart';
 import '../theme/mihenk_theme.dart';
@@ -306,6 +307,7 @@ class _RenderedTurn {
   final String runId;
   final String? imageDataUrl;
   final bool isEbruli;
+  final List<AttachedDocument> attachedDocs;
   final List<AgentStepEntry> trace;
   final List<PlanStepItem> planSteps;
   final List<ActiveSubagent> subagents;
@@ -318,6 +320,7 @@ class _RenderedTurn {
     this.runId = '',
     this.imageDataUrl,
     this.isEbruli = false,
+    this.attachedDocs = const [],
     this.trace = const [],
     this.planSteps = const [],
     this.subagents = const [],
@@ -347,10 +350,13 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   final _composerKey = GlobalKey();
   final _ebruliBtnKey = GlobalKey();
   final _controller = TextEditingController();
+  final _scrollController = ScrollController();
   final _focusNode = FocusNode();
   final _store = LocalConversationStore();
 
   final List<_RenderedTurn> _turns = [];
+  final List<AttachedDocument> _attachedDocs = [];
+  final List<AttachedDocument> _liveAttachedDocs = [];
   final List<AgentStepEntry> _liveTrace = [];
   final List<PlanStepItem> _livePlanSteps = [];
   final List<ActiveSubagent> _liveSubagents = [];
@@ -368,6 +374,9 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   String _model = 'magibu-melez';
   String _mode = 'confirm'; // confirm | turbo
   String _bicim = 'kare';
+  String? _docNotice;
+  bool _docNoticeError = false;
+  bool _uploadingDoc = false;
   bool _sidebarOpen = true;
   bool _webSearch = true;
   bool _ebruliMode = false;
@@ -399,8 +408,56 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   void dispose() {
     _clock?.cancel();
     _controller.dispose();
+    _scrollController.dispose();
     _focusNode.dispose();
     super.dispose();
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scrollController.hasClients) return;
+      final max = _scrollController.position.maxScrollExtent;
+      _scrollController.animateTo(
+        max,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOutCubic,
+      );
+    });
+  }
+
+  Future<void> _pickAndAttachDocument() async {
+    if (_uploadingDoc) return;
+    if (!supportsNativeFilePicker) {
+      _openPdfSheet();
+      return;
+    }
+    final picked = await pickDocumentFile();
+    if (picked == null || !mounted) return;
+    setState(() {
+      _uploadingDoc = true;
+      _docNoticeError = false;
+      _docNotice = '${picked.name} yükleniyor…';
+    });
+    final res = await widget.client.uploadPdfBytes(bytes: picked.bytes, filename: picked.name);
+    if (!mounted) return;
+    setState(() {
+      _uploadingDoc = false;
+      if (res.ok && res.docId.isNotEmpty) {
+        final doc = AttachedDocument(
+          docId: res.docId,
+          filename: res.filename.isNotEmpty ? res.filename : picked.name,
+          pageCount: res.pageCount > 0 ? res.pageCount : 1,
+        );
+        if (!_attachedDocs.any((d) => d.docId == doc.docId)) {
+          _attachedDocs.add(doc);
+        }
+        _docNotice = null;
+        _docNoticeError = false;
+      } else {
+        _docNotice = res.error ?? 'Belge yüklenemedi.';
+        _docNoticeError = true;
+      }
+    });
   }
 
   String _greeting() {
@@ -473,9 +530,17 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
       return;
     }
 
+    final docsForTurn = List<AttachedDocument>.of(_attachedDocs);
+    final attachmentIds = docsForTurn.map((d) => d.docId).toList();
+
     setState(() {
       _busy = true;
       _livePrompt = text;
+      _liveAttachedDocs
+        ..clear()
+        ..addAll(docsForTurn);
+      _attachedDocs.clear();
+      _docNotice = null;
       _currentRunId = '';
       _activeLabel = 'Düşünülüyor...';
       _livePlanSteps.clear();
@@ -487,6 +552,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
       _answerBuffer = '';
     });
     _startClock();
+    _scrollToBottom();
 
     try {
       await for (final ev in widget.client.streamRun(
@@ -494,6 +560,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
         model: _model,
         agentic: true,
         mode: _mode,
+        attachments: attachmentIds,
       )) {
         if (!mounted) break;
         setState(() {
@@ -585,6 +652,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
           prompt: _livePrompt,
           answer: _answerBuffer,
           runId: _currentRunId,
+          attachedDocs: List.of(_liveAttachedDocs),
           trace: List.of(_liveTrace),
           planSteps: List.of(_livePlanSteps),
           subagents: List.of(_liveSubagents),
@@ -618,7 +686,9 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
           _livePlanSteps.clear();
           _liveSubagents.clear();
           _liveArtifacts.clear();
+          _liveAttachedDocs.clear();
         });
+        _scrollToBottom();
         _loadMetadata();
       }
     }
@@ -679,6 +749,9 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
       _liveSubagents.clear();
       _liveTrace.clear();
       _liveArtifacts.clear();
+      _liveAttachedDocs.clear();
+      _attachedDocs.clear();
+      _docNotice = null;
     });
   }
 
@@ -734,13 +807,30 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     );
   }
 
-  void _openPdfSheet() {
+  void _openPdfSheet([AttachedDocument? initialDoc]) {
     _openToolSheet(
       PdfWorkspaceView(
         client: widget.client,
+        initialDoc: initialDoc,
+        onDocumentReady: (doc) {
+          if (!mounted) return;
+          setState(() {
+            if (!_attachedDocs.any((d) => d.docId == doc.docId)) {
+              _attachedDocs.add(doc);
+            }
+          });
+        },
         onAskAboutDocument: (docId, page) {
           Navigator.of(context).pop();
-          _controller.text = 'Belge $docId (sayfa $page) hakkında özet çıkar.';
+          if (!_attachedDocs.any((d) => d.docId == docId)) {
+            setState(() {
+              _attachedDocs.add(AttachedDocument(docId: docId, filename: 'Belge ($docId)', pageCount: page));
+            });
+          }
+          if (_controller.text.trim().isEmpty) {
+            _controller.text = 'Bu belgeyi özetle ve önemli noktaları çıkar.';
+          }
+          _focusNode.requestFocus();
         },
       ),
       title: 'Belge / PDF',
@@ -908,38 +998,50 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                       padding: const EdgeInsets.symmetric(horizontal: 8),
                       children: [
                         for (final c in convs)
-                          ListTile(
-                            dense: true,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-                            title: Text(
-                              c.title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: t.text, fontSize: 13),
+                          Container(
+                            margin: const EdgeInsets.only(bottom: 2),
+                            decoration: BoxDecoration(
+                              color: c.id == _currentConvId ? t.surface : Colors.transparent,
+                              borderRadius: BorderRadius.circular(10),
+                              border: c.id == _currentConvId ? Border.all(color: t.border) : null,
                             ),
-                            subtitle: Text(_modelLabel(c.model), style: TextStyle(color: t.faint, fontSize: 11)),
-                            onTap: () async {
-                              if (inDrawer) Navigator.of(context).pop();
-                              await _store.loadMessagesFromServer(widget.client, c.id);
-                              if (!mounted) return;
-                              final msgs = _store.listMessages(c.id);
-                              final loaded = <_RenderedTurn>[];
-                              for (var i = 0; i < msgs.length; i++) {
-                                if (msgs[i].role == 'user') {
-                                  final userText = msgs[i].content;
-                                  final ans = (i + 1 < msgs.length && msgs[i + 1].role == 'assistant')
-                                      ? msgs[++i].content
-                                      : '';
-                                  loaded.add(_RenderedTurn(prompt: userText, answer: ans));
+                            child: ListTile(
+                              dense: true,
+                              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+                              title: Text(
+                                c.title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  color: t.text,
+                                  fontSize: 13,
+                                  fontWeight: c.id == _currentConvId ? FontWeight.w600 : FontWeight.w400,
+                                ),
+                              ),
+                              subtitle: Text(_modelLabel(c.model), style: TextStyle(color: t.faint, fontSize: 11)),
+                              onTap: () async {
+                                if (inDrawer) Navigator.of(context).pop();
+                                await _store.loadMessagesFromServer(widget.client, c.id);
+                                if (!mounted) return;
+                                final msgs = _store.listMessages(c.id);
+                                final loaded = <_RenderedTurn>[];
+                                for (var i = 0; i < msgs.length; i++) {
+                                  if (msgs[i].role == 'user') {
+                                    final userText = msgs[i].content;
+                                    final ans = (i + 1 < msgs.length && msgs[i + 1].role == 'assistant')
+                                        ? msgs[++i].content
+                                        : '';
+                                    loaded.add(_RenderedTurn(prompt: userText, answer: ans));
+                                  }
                                 }
-                              }
-                              setState(() {
-                                _currentConvId = c.id;
-                                _turns
-                                  ..clear()
-                                  ..addAll(loaded);
-                              });
-                            },
+                                setState(() {
+                                  _currentConvId = c.id;
+                                  _turns
+                                    ..clear()
+                                    ..addAll(loaded);
+                                });
+                              },
+                            ),
                           ),
                         if (convs.isEmpty)
                           for (final r in _history)
@@ -1006,8 +1108,14 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     return SafeArea(
       bottom: false,
       child: Container(
-        height: 52,
-        padding: const EdgeInsets.symmetric(horizontal: 10),
+        height: 54,
+        padding: const EdgeInsets.symmetric(horizontal: 12),
+        decoration: isEmpty
+            ? null
+            : BoxDecoration(
+                color: t.bg.withValues(alpha: 0.94),
+                border: Border(bottom: BorderSide(color: t.border.withValues(alpha: 0.7))),
+              ),
         child: Row(
           children: [
             InkWell(
@@ -1094,12 +1202,13 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
   Widget _buildChatBody(MihenkTokens t) {
     return Center(
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 768),
+        constraints: const BoxConstraints(maxWidth: 800),
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+          controller: _scrollController,
+          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
           children: [
             for (final turn in _turns) ...[
-              _buildUserBubble(t, turn.prompt),
+              _buildUserBubble(t, turn.prompt, docs: turn.attachedDocs),
               for (final ag in turn.subagents) SpecialistBadgeRow(agent: ag),
               if (turn.planSteps.isNotEmpty) LivePlanChecklistCard(steps: turn.planSteps),
               if (turn.imageDataUrl != null) _buildInlineImage(t, turn.imageDataUrl!),
@@ -1118,10 +1227,10 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                     note: note,
                   ),
                 ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 22),
             ],
             if (_livePrompt.isNotEmpty) ...[
-              _buildUserBubble(t, _livePrompt),
+              _buildUserBubble(t, _livePrompt, docs: _liveAttachedDocs),
               for (final ag in _liveSubagents) SpecialistBadgeRow(agent: ag),
               if (_livePlanSteps.isNotEmpty) LivePlanChecklistCard(steps: _livePlanSteps),
               if (_activeLabel.isNotEmpty || _liveTrace.isNotEmpty) _buildLiveActivityFooter(t),
@@ -1131,7 +1240,7 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
               if (_answerBuffer.isNotEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 10),
-                  child: RichMessageView(text: _answerBuffer),
+                  child: RichMessageView(text: _answerBuffer, isStreaming: true),
                 ),
             ],
           ],
@@ -1140,21 +1249,68 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
     );
   }
 
-  Widget _buildUserBubble(MihenkTokens t, String text) {
+  Widget _buildUserBubble(MihenkTokens t, String text, {List<AttachedDocument> docs = const []}) {
     return Align(
       alignment: Alignment.centerRight,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-        constraints: const BoxConstraints(maxWidth: 560),
-        decoration: BoxDecoration(
-          color: t.userBubble,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: SelectableText(
-          text,
-          style: TextStyle(color: t.userText, fontSize: 15, height: 1.45),
-        ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          if (docs.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                alignment: WrapAlignment.end,
+                children: [
+                  for (final d in docs)
+                    InkWell(
+                      borderRadius: BorderRadius.circular(10),
+                      onTap: () => _openPdfSheet(d),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                        decoration: BoxDecoration(
+                          color: t.surface,
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(color: t.border),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.description_outlined, size: 14, color: t.accent),
+                            const SizedBox(width: 6),
+                            Text(
+                              d.filename,
+                              style: TextStyle(color: t.text, fontSize: 12, fontWeight: FontWeight.w500),
+                            ),
+                            if (d.pageCount > 1) ...[
+                              const SizedBox(width: 4),
+                              Text(
+                                '· ${d.pageCount} s.',
+                                style: TextStyle(color: t.faint, fontSize: 11),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          Container(
+            margin: const EdgeInsets.only(bottom: 14),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+            constraints: const BoxConstraints(maxWidth: 560),
+            decoration: BoxDecoration(
+              color: t.userBubble,
+              borderRadius: BorderRadius.circular(18),
+            ),
+            child: SelectableText(
+              text,
+              style: TextStyle(color: t.userText, fontSize: 15, height: 1.45),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1356,6 +1512,107 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
+                    if (!_ebruliMode && (_attachedDocs.isNotEmpty || _uploadingDoc || _docNotice != null))
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              for (final doc in _attachedDocs)
+                                Container(
+                                  padding: const EdgeInsets.fromLTRB(10, 5, 6, 5),
+                                  decoration: BoxDecoration(
+                                    color: t.surface2,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(color: t.border),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      InkWell(
+                                        onTap: () => _openPdfSheet(doc),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Icon(Icons.description_outlined, size: 14, color: t.accent),
+                                            const SizedBox(width: 6),
+                                            ConstrainedBox(
+                                              constraints: const BoxConstraints(maxWidth: 180),
+                                              child: Text(
+                                                doc.filename,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(color: t.text, fontSize: 12.5, fontWeight: FontWeight.w500),
+                                              ),
+                                            ),
+                                            if (doc.pageCount > 1) ...[
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                '${doc.pageCount} s.',
+                                                style: TextStyle(color: t.faint, fontSize: 11.5),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(999),
+                                        onTap: () => setState(() => _attachedDocs.removeWhere((d) => d.docId == doc.docId)),
+                                        child: Padding(
+                                          padding: const EdgeInsets.all(2),
+                                          child: Icon(Icons.close, size: 14, color: t.muted),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              if (_uploadingDoc || _docNotice != null)
+                                Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                                  decoration: BoxDecoration(
+                                    color: _docNoticeError ? t.accentSoft : t.surface2,
+                                    borderRadius: BorderRadius.circular(999),
+                                    border: Border.all(
+                                      color: _docNoticeError ? t.danger.withValues(alpha: 0.4) : t.border,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      if (_uploadingDoc) ...[
+                                        SizedBox(
+                                          width: 12,
+                                          height: 12,
+                                          child: CircularProgressIndicator(strokeWidth: 1.8, color: t.accent),
+                                        ),
+                                        const SizedBox(width: 6),
+                                      ],
+                                      Text(
+                                        _docNotice ?? 'Yükleniyor…',
+                                        style: TextStyle(
+                                          color: _docNoticeError ? t.danger : t.muted,
+                                          fontSize: 12,
+                                        ),
+                                      ),
+                                      if (_docNoticeError) ...[
+                                        const SizedBox(width: 4),
+                                        InkWell(
+                                          onTap: () => setState(() => _docNotice = null),
+                                          child: Icon(Icons.close, size: 13, color: t.danger),
+                                        ),
+                                      ],
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
                     TextField(
                       controller: _controller,
                       focusNode: _focusNode,
@@ -1401,9 +1658,15 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                           PopupMenuButton<String>(
                             tooltip: 'Ekle',
                             color: t.surface,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                              side: BorderSide(color: t.border),
+                            ),
                             onSelected: (v) {
-                              if (v == 'pdf') {
-                                _openPdfSheet();
+                              if (v == 'attach') {
+                                _pickAndAttachDocument();
+                              } else if (v == 'pdf') {
+                                _openPdfSheet(_attachedDocs.isNotEmpty ? _attachedDocs.last : null);
                               } else if (v == 'edit') {
                                 _openEditSheet();
                               } else if (v == 'voice') {
@@ -1413,12 +1676,55 @@ class _AgentWorkspacePageState extends State<AgentWorkspacePage> {
                               }
                             },
                             itemBuilder: (_) => [
-                              const PopupMenuItem(value: 'pdf', child: Text('Belge / PDF Ekle')),
-                              const PopupMenuItem(value: 'edit', child: Text('Ebruli-Edit Stüdyo')),
-                              const PopupMenuItem(value: 'voice', child: Text('Sesli Sohbet')),
+                              PopupMenuItem(
+                                value: 'attach',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.upload_file_outlined, size: 18, color: t.accent),
+                                    const SizedBox(width: 10),
+                                    const Text('Belge yükle'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'pdf',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.picture_as_pdf_outlined, size: 18, color: t.muted),
+                                    const SizedBox(width: 10),
+                                    const Text('Belge çalışma alanı'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'edit',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.auto_awesome_outlined, size: 18, color: t.muted),
+                                    const SizedBox(width: 10),
+                                    const Text('Ebruli-Edit Stüdyo'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: 'voice',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.mic_none, size: 18, color: t.muted),
+                                    const SizedBox(width: 10),
+                                    const Text('Sesli sohbet'),
+                                  ],
+                                ),
+                              ),
                               PopupMenuItem(
                                 value: 'mode',
-                                child: Text(_mode == 'confirm' ? 'Kip: Onaylı (Turbo)' : 'Kip: Turbo (Onaylı)'),
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.bolt_outlined, size: 18, color: t.muted),
+                                    const SizedBox(width: 10),
+                                    Text(_mode == 'confirm' ? 'Kip: Onaylı (Turboya geç)' : 'Kip: Turbo (Onaylıya geç)'),
+                                  ],
+                                ),
                               ),
                             ],
                             child: Container(

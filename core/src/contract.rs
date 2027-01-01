@@ -32,6 +32,8 @@ pub struct RunRequest {
     #[serde(default)]
     pub doc_id: Option<String>,
     #[serde(default)]
+    pub attachments: Vec<String>,
+    #[serde(default)]
     pub max_tokens: Option<u32>,
 }
 

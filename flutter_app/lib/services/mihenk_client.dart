@@ -308,10 +308,16 @@ class MihenkClient {
     required List<int> bytes,
     required String filename,
   }) async {
+    final lower = filename.toLowerCase();
+    final contentType = lower.endsWith('.pdf')
+        ? 'application/pdf'
+        : (lower.endsWith('.txt') || lower.endsWith('.md') || lower.endsWith('.csv'))
+            ? 'text/plain; charset=utf-8'
+            : 'application/octet-stream';
     final resp = await _http.post(
       Uri.parse('$baseUrl/api/pdf/upload'),
       headers: {
-        'Content-Type': 'application/pdf',
+        'Content-Type': contentType,
         'X-Device-Id': deviceId,
         'X-File-Name': Uri.encodeComponent(filename),
       },
@@ -323,15 +329,19 @@ class MihenkClient {
         ok: true,
         docId: (m['id'] ?? m['doc_id'] ?? m['docId'])?.toString() ?? '',
         filename: (m['name'] ?? filename).toString(),
-        pageCount: (m['pages'] ?? m['page_count'] ?? m['pageCount'] as num?) is num
+        pageCount: (m['pages'] ?? m['page_count'] ?? m['pageCount']) is num
             ? ((m['pages'] ?? m['page_count'] ?? m['pageCount']) as num).toInt()
             : 1,
       );
     }
-    return PdfUploadResult(
-      ok: false,
-      error: 'Belge yüklenemedi (${resp.statusCode})',
-    );
+    String errMsg = 'Belge yüklenemedi (${resp.statusCode})';
+    try {
+      final m = jsonDecode(resp.body);
+      if (m is Map && (m['message'] ?? m['error']) != null) {
+        errMsg = (m['message'] ?? m['error']).toString();
+      }
+    } catch (_) {}
+    return PdfUploadResult(ok: false, error: errMsg);
   }
 
   Future<PdfRenderResult> renderPdfPage({

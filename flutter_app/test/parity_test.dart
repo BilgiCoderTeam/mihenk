@@ -14,6 +14,7 @@ import 'package:mihenk_app/ui/ebruli_studio_view.dart';
 import 'package:mihenk_app/ui/feedback_bar.dart';
 import 'package:mihenk_app/ui/pdf_viewer_sheet.dart';
 import 'package:mihenk_app/ui/rich_message_view.dart';
+import 'package:mihenk_app/ui/smart_ui_card.dart';
 import 'package:mihenk_app/ui/voice_panel.dart';
 
 void main() {
@@ -216,5 +217,51 @@ $$E = \frac{a}{b} + \sqrt{x^2 + 1}$$
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Ne çizelim?'), findsOneWidget);
     expect(find.byType(BicimSelector), findsOneWidget);
+  });
+
+  testWidgets('RichMessageView renders Smart UI card for completed and streaming smart-ui blocks', (tester) async {
+    const completed = '''
+Kısa açıklama:
+
+```smart-ui
+<style>.box { padding: 12px; }</style>
+<div class="box"><h2>Örnek Pano</h2><p>Dinamik içerik</p></div>
+```
+''';
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: RichMessageView(text: completed),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SmartUiCard), findsOneWidget);
+    expect(find.text('Smart UI'), findsOneWidget);
+    expect(find.text('Örnek Pano'), findsOneWidget);
+    expect(find.text('Kod'), findsOneWidget);
+
+    const streaming = '''
+Hazırlanıyor:
+
+```smart-ui
+<div class="card"><h1>Canlı Kart</h1>
+''';
+
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: RichMessageView(text: streaming, isStreaming: true),
+          ),
+        ),
+      ),
+    );
+
+    expect(find.byType(SmartUiCard), findsOneWidget);
+    expect(find.text('Smart UI hazırlanıyor…'), findsOneWidget);
   });
 }
